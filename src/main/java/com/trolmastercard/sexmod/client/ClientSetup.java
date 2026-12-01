@@ -1,0 +1,90 @@
+package com.trolmastercard.sexmod.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.trolmastercard.sexmod.AdvancePayload;
+import com.trolmastercard.sexmod.GirlEntity;
+import com.trolmastercard.sexmod.GirlType;
+import com.trolmastercard.sexmod.Main;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import org.jspecify.annotations.Nullable;
+
+/** NeoForge client wiring (adapted from the Fabric client entrypoint of wiarty/jenny-mod-26.3, MIT). */
+public final class ClientSetup {
+    private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(Main.id("main"));
+    private static final KeyMapping ADVANCE = new KeyMapping("key.sexmod.advance", InputConstants.Type.KEYSYM, InputConstants.KEY_G, CATEGORY);
+
+    /** Camera mode to restore once the player leaves a scene; null while not in one. */
+    private static @Nullable CameraType cameraBeforeScene;
+    private static int lastClipSeq = -1;
+
+    private ClientSetup() {}
+
+    @EventBusSubscriber(modid = Main.MODID, value = Dist.CLIENT)
+    public static final class ModBus {
+        @SubscribeEvent
+        public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+            for (GirlType type : GirlType.values()) {
+                event.registerEntityRenderer(Main.GIRLS.get(type).get(), context -> new GirlRenderer<>(context, type));
+            }
+            GirlEntity.openMenu = girl -> Minecraft.getInstance().setScreen(new ActionScreen(girl));
+            GirlEntity.playCue = (girl, cue) -> CueSounds.play(girl, girl.girlType().id, cue);
+        }
+
+        @SubscribeEvent
+        public static void registerKeys(RegisterKeyMappingsEvent event) {
+            event.register(ADVANCE);
+        }
+    }
+
+    @EventBusSubscriber(modid = Main.MODID, value = Dist.CLIENT)
+    public static final class GameBus {
+        @SubscribeEvent
+        public static void onScreen(ScreenEvent.Opening event) {
+            if (event.getNewScreen() instanceof TitleScreen && !AgeGateScreen.isConfirmed()) {
+                event.setNewScreen(new AgeGateScreen(event.getNewScreen()));
+            }
+        }
+
+        /** During a scene the player is only a camera, so no first-person hand or held item. */
+        @SubscribeEvent
+        public static void hideHand(RenderHandEvent event) {
+            if (SceneState.localPlayerInScene()) event.setCanceled(true);
+        }
+
+        @SubscribeEvent
+        public static void tick(ClientTickEvent.Post event) {
+            Minecraft client = Minecraft.getInstance();
+            boolean inScene = client.player != null && client.player.getVehicle() instanceof GirlEntity;
+            if (inScene && cameraBeforeScene == null) {
+                cameraBeforeScene = client.options.getCameraType();
+                client.options.setCameraType(CameraType.FIRST_PERSON);
+                GirlEntity girl = (GirlEntity) client.player.getVehicle();
+                client.player.lookAt(EntityAnchorArgument.Anchor.EYES, girl.position().add(0.0, girl.getBbHeight() * 0.55, 0.0));
+                SceneCamera.aim();
+            } else if (!inScene && cameraBeforeScene != null) {
+                client.options.setCameraType(cameraBeforeScene);
+                cameraBeforeScene = null;
+            }
+            if (inScene && client.player.getVehicle() instanceof GirlEntity girl && girl.getAnimationSeq() != lastClipSeq) {
+                lastClipSeq = girl.getAnimationSeq();
+                SceneCamera.aim();
+            }
+            while (ADVANCE.consumeClick()) {
+                if (inScene) ClientPacketDistributor.sendToServer(AdvancePayload.INSTANCE);
+            }
+        }
+    }
+}

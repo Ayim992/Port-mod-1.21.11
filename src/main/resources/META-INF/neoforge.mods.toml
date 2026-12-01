@@ -28,3 +28,6 @@ type = "required"
 versionRange = "[5.4,)"
 ordering = "AFTER"
 side = "BOTH"
+
+[[mixins]]
+config = "sexmod.mixins.json"

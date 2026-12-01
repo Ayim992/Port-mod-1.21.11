@@ -43,3 +43,20 @@ We follow the same order: playable core, then features. The full 69k-line port i
 | D | Action menu screen + networking payloads | not started |
 | E | Sound cues tied to animation keyframes | not started |
 | F | Player-participation rig + scene camera | not started |
+
+## Status after merging in wiarty/jenny-mod-26.3 (MIT) - code adapted to NeoForge 1.21.11 / GeckoLib 5.4.6
+
+| Piece | Status |
+|---|---|
+| Entity registry (8 characters), spawn eggs, attributes, creative tab | implemented, compiles; not run |
+| GirlEntity scene state machine, GirlActions (prices/clip chains), AnimationIndex | implemented (adapted), compiles; not run |
+| Networking (ActionPayload, AdvancePayload via NeoForge payload registrar) | implemented, compiles; not run |
+| Asset conversion to GeckoLib 5 layout + exporter repairs (tools/convert_assets.py) | implemented; output not loaded in-game |
+| GirlRenderer / GirlGeoModel / PartnerSkinLayer (GeckoLib 5.4.6) | adapted, compiles; not run, rendering unverified |
+| Action menu, age gate, scene camera, key binding, hand hiding | adapted, compiles; not run |
+| Mixins (CameraMixin, EntityRenderDispatcherMixin) | written against 1.21.11 signatures from javap; not run, injection unverified |
+| Dedicated-server boot test | not run (needs EULA acceptance by the user) |
+| Client launch / visual check | not run |
+| Manglelie | excluded pending clear evidence she is an adult (source frames her as Galath's adopted "mommy" companion) |
+| Goblin, Kobold, Galath rape_* clips | excluded |
+| Biome spawning, AI/combat, dialogue, inventory, structures, Allie's lamp, Galath coin/flight, multiplayer requests, armor, config | not ported (also missing from the 26.3 port) |

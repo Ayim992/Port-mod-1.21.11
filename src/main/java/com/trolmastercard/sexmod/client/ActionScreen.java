@@ -29,7 +29,7 @@ public class ActionScreen extends Screen {
             this.options.add(new Option(action.id(), action.cost() == null ? name
                     : Component.translatable("gui.sexmod.cost", name, action.count(), new ItemStack(action.cost()).getHoverName())));
         }
-        if (girl.girlType().companion) {
+        if (girl.girlType().companion && !girl.isPlayerForm()) {
             var me = net.minecraft.client.Minecraft.getInstance().player;
             boolean mine = me != null && me.getUUID().equals(girl.getOwnerId());
             if (!girl.hasOwner()) {

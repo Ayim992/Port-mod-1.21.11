@@ -190,5 +190,17 @@
  "item.sexmod.allies_lamp": "Allies Lamp",
  "msg.sexmod.lamp_empty": "The lamp has no wishes left.",
  "msg.sexmod.allie_here": "Allie is already here.",
- "item.sexmod.luna_rod": "Luna's rod"
+ "item.sexmod.luna_rod": "Luna's rod",
+ "gui.sexmod.picker.title": "Pick a body",
+ "gui.sexmod.picker.revert": "Turn back into myself",
+ "msg.sexmod.transformed": "You are now %s.",
+ "msg.sexmod.reverted": "You are yourself again.",
+ "msg.sexmod.request": "%s asks you for: %s",
+ "msg.sexmod.accept": "[Accept]",
+ "msg.sexmod.decline": "[Decline]",
+ "msg.sexmod.request_timeout_note": "The request is declined automatically after 1 minute.",
+ "msg.sexmod.request_sent": "Asked %s. Waiting for the answer.",
+ "msg.sexmod.request_declined": "%s declined.",
+ "msg.sexmod.request_expired": "The request timed out.",
+ "msg.sexmod.no_request": "There is no open request."
 }

@@ -54,6 +54,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     /** Owner UUID as a string; empty means no owner. */
     private static final EntityDataAccessor<String> OWNER = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> DOWNED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> PLAYER_FORM = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> SUMMON_FIRST = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final double MAX_ACTION_DISTANCE_SQ = 8.0 * 8.0;
 
@@ -66,6 +67,8 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private final GirlInventory inventory = new GirlInventory(this);
     private @Nullable BlockPos home;
     private boolean returningHome;
+    /** Set by PlayerForms while the owner of a player-form character has accepted a scene request. */
+    public boolean approvedRequest;
     /** Allie only: 0 not summoned, 1 intro playing, 2 waiting for the wish, 3 vanishing. */
     private int summonStage;
     private int summonTicks;
@@ -129,6 +132,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         builder.define(OWNER, "");
         builder.define(DOWNED, false);
         builder.define(SUMMON_FIRST, false);
+        builder.define(PLAYER_FORM, false);
     }
 
     // --- synced state -------------------------------------------------------------------------
@@ -187,6 +191,26 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     public boolean isDowned() {
         return this.entityData.get(DOWNED);
+    }
+
+    /** True for the proxy that stands in for a transformed player (see PlayerForms). */
+    public boolean isPlayerForm() {
+        return this.entityData.get(PLAYER_FORM);
+    }
+
+    public void becomePlayerForm(Player owner) {
+        this.entityData.set(PLAYER_FORM, true);
+        this.setOwner(owner.getUUID());
+        this.setNoAi(true);
+        this.setInvulnerable(true);
+        this.setNoGravity(true);
+        this.setCustomName(owner.getName());
+        this.setCustomNameVisible(true);
+    }
+
+    @Override
+    public boolean shouldBeSaved() {
+        return !this.isPlayerForm() && super.shouldBeSaved();
     }
 
     public GirlInventory inventory() {
@@ -258,6 +282,13 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             return;
         }
         if (this.girlType == GirlType.ALLIE && (this.summonStage != 2 || !player.getUUID().equals(this.getOwnerId()))) return;
+        if (this.isPlayerForm()) {
+            if (!this.approvedRequest) {
+                com.trolmastercard.sexmod.form.PlayerForms.request(player, this, actionId);
+                return;
+            }
+            this.approvedRequest = false;
+        }
         AnimationIndex index = AnimationIndex.get(this.girlType);
         if (this.girlType.companion && this.performCompanionAction(player, actionId)) return;
         if (GirlActions.DRESS.equals(actionId)) {
@@ -270,7 +301,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
                 player.displayClientMessage(Component.translatable("msg.sexmod.no_outfit"), true);
                 return;
             }
-            if (this.girlType == GirlType.JENNY && !charge(player, new ItemStack(net.minecraft.world.item.Items.GOLD_INGOT), 1)) return;
+            if (this.girlType == GirlType.JENNY && !this.isPlayerForm() && !charge(player, new ItemStack(net.minecraft.world.item.Items.GOLD_INGOT), 1)) return;
             if (index.has("strip")) {
                 this.scene = new GirlActions.Action(GirlActions.STRIP, null, 0, false, false, java.util.List.of());
                 this.stage = -1;
@@ -289,7 +320,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             player.displayClientMessage(Component.translatable("msg.sexmod.busy", this.getDisplayName()), true);
             return;
         }
-        if (action.cost() != null && !charge(player, new ItemStack(action.cost()), action.count())) return;
+        if (action.cost() != null && !this.isPlayerForm() && !charge(player, new ItemStack(action.cost()), action.count())) return;
 
         this.scene = action;
         this.lockRotation();
@@ -551,7 +582,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     @Override
     public boolean isPushable() {
-        return !this.inScene() && super.isPushable();
+        return !this.inScene() && !this.isPlayerForm() && super.isPushable();
     }
 
     @Override

@@ -110,6 +110,11 @@ public class Main {
         registrar.playToClient(OpenMenuPayload.TYPE, OpenMenuPayload.CODEC, (payload, context) -> {
             if (context.player().level().getEntity(payload.entityId()) instanceof GirlEntity girl) GirlEntity.openMenu.accept(girl);
         });
+        registrar.playToClient(com.trolmastercard.sexmod.form.OpenPickerPayload.TYPE, com.trolmastercard.sexmod.form.OpenPickerPayload.CODEC,
+                (payload, context) -> com.trolmastercard.sexmod.form.PlayerForms.openPicker.accept(payload.currentForm()));
+        registrar.playToServer(com.trolmastercard.sexmod.form.PickFormPayload.TYPE, com.trolmastercard.sexmod.form.PickFormPayload.CODEC, (payload, context) -> {
+            if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) com.trolmastercard.sexmod.form.PlayerForms.onPick(player, payload.form());
+        });
         registrar.playToServer(ActionPayload.TYPE, ActionPayload.CODEC, (payload, context) -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer player
                     && player.level().getEntity(payload.entityId()) instanceof GirlEntity girl) {

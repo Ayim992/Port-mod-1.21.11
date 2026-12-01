@@ -5,6 +5,7 @@ import com.trolmastercard.sexmod.GirlInventory;
 import com.trolmastercard.sexmod.GirlType;
 import com.trolmastercard.sexmod.Main;
 import com.trolmastercard.sexmod.item.AlliesLampItem;
+import com.trolmastercard.sexmod.form.PlayerForms;
 import com.trolmastercard.sexmod.registry.ModEffects;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -55,6 +56,9 @@ public final class SexmodGameTests {
         TESTS.put("allie_lamp_flow", SexmodGameTests::allieFlow);
         TESTS.put("jenny_house_places_template_and_girl", SexmodGameTests::houses);
         TESTS.put("loot_tables_and_guide_book_load", SexmodGameTests::dataAndBook);
+        TESTS.put("player_form_proxy_follows_and_reverts", SexmodGameTests::formFollows);
+        TESTS.put("player_form_scene_request_flow", SexmodGameTests::formRequest);
+        TESTS.put("player_form_request_can_be_declined", SexmodGameTests::formDecline);
     }
 
     private SexmodGameTests() {}
@@ -228,6 +232,57 @@ public final class SexmodGameTests {
         var content = com.trolmastercard.sexmod.GuideBook.create().get(net.minecraft.core.component.DataComponents.WRITTEN_BOOK_CONTENT);
         h.assertTrue(content != null && content.pages().size() >= 6, "the guide book should have its pages");
         h.assertTrue(h.getLevel().getServer().registryAccess().lookupOrThrow(Registries.STRUCTURE).get(ResourceKey.create(Registries.STRUCTURE, Main.id("luna_house"))).isPresent(), "luna house structure data must load");
+        h.succeed();
+    }
+
+    private static void formFollows(GameTestHelper h) {
+        ServerPlayer owner = h.makeMockServerPlayerInLevel();
+        Vec3 start = h.absoluteVec(new Vec3(8.5, 1.0, 8.5));
+        owner.setPos(start.x, start.y, start.z);
+        PlayerForms.transform(owner, GirlType.JENNY);
+        GirlEntity proxy = PlayerForms.proxyOf(owner);
+        h.assertTrue(proxy != null && proxy.isPlayerForm() && owner.isInvisible(), "transforming hides the player and spawns the proxy");
+        h.assertTrue(PlayerForms.formOf(owner) == GirlType.JENNY, "the form should be remembered");
+        Vec3 moved = h.absoluteVec(new Vec3(12.5, 1.0, 12.5));
+        owner.setPos(moved.x, moved.y, moved.z);
+        PlayerForms.tickPlayer(owner);
+        h.assertTrue(proxy.distanceTo(owner) < 0.5F, "the proxy follows its owner");
+        PlayerForms.revert(owner);
+        h.assertTrue(PlayerForms.proxyOf(owner) == null && !owner.isInvisible() && !PlayerForms.isTransformed(owner), "reverting removes the proxy");
+        h.succeed();
+    }
+
+    private static void formRequest(GameTestHelper h) {
+        ServerPlayer owner = h.makeMockServerPlayerInLevel();
+        ServerPlayer visitor = h.makeMockServerPlayerInLevel();
+        Vec3 spot = h.absoluteVec(new Vec3(8.5, 1.0, 8.5));
+        owner.setPos(spot.x, spot.y, spot.z);
+        visitor.setPos(spot.x + 1.5, spot.y, spot.z);
+        PlayerForms.transform(owner, GirlType.ELLIE);
+        GirlEntity proxy = PlayerForms.proxyOf(owner);
+        proxy.performAction(visitor, "missionary");
+        h.assertTrue(!proxy.inScene(), "the scene must wait for the owner's answer");
+        h.assertTrue(PlayerForms.accept(owner), "the owner accepts the open request");
+        h.assertTrue(proxy.inScene() && proxy.hasPassenger(visitor), "after accepting the visitor is the partner of the scene");
+        h.succeedWhen(() -> {
+            PlayerForms.tickPlayer(owner);
+            proxy.advanceByPlayer(visitor);
+            h.assertTrue(!proxy.inScene() && !proxy.isVehicle(), "the scene runs to its end");
+        });
+    }
+
+    private static void formDecline(GameTestHelper h) {
+        ServerPlayer owner = h.makeMockServerPlayerInLevel();
+        ServerPlayer visitor = h.makeMockServerPlayerInLevel();
+        Vec3 spot = h.absoluteVec(new Vec3(8.5, 1.0, 8.5));
+        owner.setPos(spot.x, spot.y, spot.z);
+        visitor.setPos(spot.x + 1.5, spot.y, spot.z);
+        PlayerForms.transform(owner, GirlType.BIA);
+        GirlEntity proxy = PlayerForms.proxyOf(owner);
+        proxy.performAction(visitor, "headpat");
+        h.assertTrue(PlayerForms.decline(owner), "declining an open request works");
+        h.assertTrue(!PlayerForms.accept(owner) && !proxy.inScene(), "a declined request cannot be accepted afterwards");
+        PlayerForms.revert(owner);
         h.succeed();
     }
 

@@ -749,6 +749,35 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         return this.storage;
     }
 
+    // --- voice: the original's hurt, death and (rare) ambient sounds --------------------------------
+
+    @Override
+    protected net.minecraft.sounds.@Nullable SoundEvent getAmbientSound() {
+        if (this.random.nextInt(10000) != 0) return null;
+        this.say("sexmod.whopa");
+        return com.trolmastercard.sexmod.registry.ModSounds.pick("misc.fart", this.random);
+    }
+
+    @Override
+    protected net.minecraft.sounds.@Nullable SoundEvent getHurtSound(DamageSource source) {
+        return switch (this.girlType) {
+            case JENNY -> null;
+            case LUNA -> com.trolmastercard.sexmod.registry.ModSounds.pick("girls.luna.ouu", this.random);
+            default -> super.getHurtSound(source);
+        };
+    }
+
+    @Override
+    protected net.minecraft.sounds.@Nullable SoundEvent getDeathSound() {
+        return switch (this.girlType) {
+            case JENNY -> com.trolmastercard.sexmod.registry.ModSounds.pick("girls.jenny.sigh", this.random);
+            case LUNA -> this.random.nextFloat() * 100.0F > 95.0F
+                    ? com.trolmastercard.sexmod.registry.ModSounds.GIRLS_ALLIE_SCAWY_SCAWY2.get()
+                    : com.trolmastercard.sexmod.registry.ModSounds.GIRLS_LUNA_OUU_OUU12.get();
+            default -> super.getDeathSound();
+        };
+    }
+
     @Override
     public boolean removeWhenFarAway(double distance) {
         return false;

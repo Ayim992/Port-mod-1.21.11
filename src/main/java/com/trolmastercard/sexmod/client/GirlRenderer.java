@@ -22,6 +22,8 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
     public GirlRenderer(EntityRendererProvider.Context context, GirlType type) {
         super(context, new GirlGeoModel(type));
         this.withRenderLayer(PartnerSkinLayer::new);
+        this.withRenderLayer(ArmorLayer::new);
+        this.withRenderLayer(layerRenderer -> new software.bernie.geckolib.renderer.layer.builtin.ItemInHandGeoLayer<>(layerRenderer, "weapon", "offhand"));
     }
 
     @Override
@@ -29,6 +31,11 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
         renderState.addGeckolibData(GirlGeoModel.TYPE, girl.girlType());
         renderState.addGeckolibData(GirlGeoModel.DRESSED, girl.isDressed());
         renderState.addGeckolibData(GirlGeoModel.HIDDEN, girl.hiddenBones());
+        int[] tints = {-1, -1, -1, -1};
+        if (girl.isDressed()) {
+            for (int slot = 0; slot < 4; slot++) tints[slot] = ArmorBones.tint(girl.getItemBySlot(ArmorBones.SLOTS[slot]));
+        }
+        renderState.addGeckolibData(GirlGeoModel.ARMOR, tints);
         this.catalogType = girl.girlType();
         if (girl.getFirstPassenger() instanceof AbstractClientPlayer partner) {
             renderState.addGeckolibData(PartnerSkinLayer.SKIN, partner.getSkin().body().texturePath());
@@ -66,7 +73,14 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
         for (String bone : renderPassInfo.renderState().getOrDefaultGeckolibData(GirlGeoModel.HIDDEN, "").split(",")) {
             if (!bone.isEmpty()) snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));
         }
-        // Armor overlays: the original only drew these when the character wore armor.
+        // Clothing that armor replaces is hidden under it (the original's Top/Bottom/Attachments groups).
+        int[] tints = renderPassInfo.renderState().getOrDefaultGeckolibData(GirlGeoModel.ARMOR, new int[] {-1, -1, -1, -1});
+        ArmorBones.Groups groups = ArmorBones.of(this.catalogType);
+        for (int slot = 0; slot < 4; slot++) {
+            if (tints[slot] < 0) continue;
+            for (String bone : groups.hiddenUnder(slot)) snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));
+        }
+        // Armor overlays: drawn by ArmorLayer for the pieces she wears; skipped in the main pass.
         for (String bone : renderPassInfo.model().boneLookup().get().keySet()) {
             if (bone.startsWith("armor")) snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));
         }

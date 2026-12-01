@@ -30,6 +30,21 @@ public final class ModSounds {{
 
 {chr(10).join(lines)}
 
+    private static final java.util.Map<String, java.util.List<SoundEvent>> GROUPS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Every event whose id starts with the prefix (e.g. "girls.luna.ouu"), in registration order. */
+    public static java.util.List<SoundEvent> group(String prefix) {{
+        return GROUPS.computeIfAbsent(prefix, key -> SOUNDS.getEntries().stream()
+                .filter(holder -> holder.getId().getPath().startsWith(key + "."))
+                .<SoundEvent>map(holder -> holder.get()).toList());
+    }}
+
+    /** A random event of the group, or null if the group is empty. */
+    public static SoundEvent pick(String prefix, net.minecraft.util.RandomSource random) {{
+        java.util.List<SoundEvent> events = group(prefix);
+        return events.isEmpty() ? null : events.get(random.nextInt(events.size()));
+    }}
+
     private ModSounds() {{}}
 }}
 '''

@@ -143,6 +143,10 @@ public final class ClientTestDriver {
             buildWardrobeSteps();
             return;
         }
+        if ("hud".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildHudSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -183,6 +187,9 @@ public final class ClientTestDriver {
         }));
         STEPS.add(new Step(10, "shot menu", mc -> shot(mc, "04_menu")));
         STEPS.add(new Step(5, "close", mc -> mc.setScreen(null)));
+        STEPS.add(new Step(5, "armored jenny", mc -> command(mc, "summon sexmod:jenny -2 -60 -3 {NoAI:1b,Rotation:[0f,0f],Items:[{Slot:0b,id:\"minecraft:diamond_sword\",count:1},{Slot:2b,id:\"minecraft:iron_helmet\",count:1},{Slot:3b,id:\"minecraft:iron_chestplate\",count:1},{Slot:4b,id:\"minecraft:golden_leggings\",count:1},{Slot:5b,id:\"minecraft:leather_boots\",count:1}]}")));
+        STEPS.add(new Step(5, "look at her", mc -> command(mc, "tp @s -2 -60 0 180 5")));
+        STEPS.add(new Step(50, "shot armor", mc -> shot(mc, "08_armored_jenny")));
         // every character's first partner scene, first person then third person
         String[][] scenes = {{"ELLIE", "missionary"}, {"BIA", "anal"}, {"BEE", "sex"}, {"ALLIE", null}, {"LUNA", "headpat"}, {"SLIME", "doggy"}, {"GALATH", "bed"}};
         int index = 6;
@@ -277,6 +284,22 @@ public final class ClientTestDriver {
             System.out.println("[clienttest] client sees hiddenBones=" + (girl == null ? "?" : girl.hiddenBones()));
             shot(mc, "w1_after");
         }));
+        STEPS.add(new Step(10, "quit", mc -> mc.stop()));
+    }
+
+    private static void buildHudSteps() {
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "time set noon");
+            command(mc, "tp @s 0 -60 0 180 5");
+        }));
+        STEPS.add(new Step(3, "summon ellie", mc -> command(mc, "summon sexmod:ellie 0 -60 -4 {NoAI:1b,Rotation:[0f,0f]}")));
+        STEPS.add(new Step(40, "scene", mc -> act(mc, GirlType.ELLIE, "hug")));
+        STEPS.add(new Step(10, "meter show", mc -> com.trolmastercard.sexmod.client.HornyMeter.show()));
+        STEPS.add(new Step(40, "hud 0", mc -> shot(mc, "h0_empty")));
+        STEPS.add(new Step(5, "hud 0.5", mc -> com.trolmastercard.sexmod.client.HornyMeter.add(0.5)));
+        STEPS.add(new Step(40, "shot 0.5", mc -> shot(mc, "h1_half")));
+        STEPS.add(new Step(5, "hud 1", mc -> com.trolmastercard.sexmod.client.HornyMeter.add(0.6)));
+        STEPS.add(new Step(40, "shot 1", mc -> shot(mc, "h2_full")));
         STEPS.add(new Step(10, "quit", mc -> mc.stop()));
     }
 }

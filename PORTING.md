@@ -20,3 +20,26 @@ No such character was found in the docs reviewed so far; models are reviewed per
 Omitted by decision: HornyPotion's villager/animal hook (vanilla villager breeding AI + breeding mode; dead code in the source, no vanilla-entity scenes exist).
 Deferred: models/item JSON, recipes, loot tables, blockstates, structure .nbt (1.12 formats need rewriting/datafixing).
 Renamed lang files: en_id -> id_id, ne_be -> nl_be (valid 1.21 codes).
+
+## Scope decisions (made after reading wiarty/jenny-mod-26.3)
+
+- **Goblin and Kobold excluded.** Their models are child-height (source: `KoboldEntity.setSize(0.5, 0.99)`; the 26.3 port's README says the same). Their geo, animations, textures, sounds and sound events are removed. Not ported.
+- **Galath's non-consensual clips (`rape_*`) excluded.** Animations and the related packets/HUD are removed or skipped. Not ported.
+- **Registry now 647 sound events** (was 719).
+- Remaining characters in scope: Jenny, Ellie, Bia, Bee, Allie, Luna, Slime, Galath, Manglelie (9).
+
+## Revised strategy: playable core first
+
+`wiarty/jenny-mod-26.3` (MIT code, assets not covered; ~1.5k Java lines, Fabric, GeckoLib 5) reached "playable, not feature-complete" by scoping down:
+entity + scene state machine + action menu + GeckoLib renderer + camera + sound cues, with no AI, worldgen, inventory, or dialogue.
+Its asset-conversion notes also apply here (verify against GeckoLib 4): strip easing names embedded in values, sort keyframes and hold the first keyframe from t=0, add a first-person camera bone.
+We follow the same order: playable core, then features. The full 69k-line port is the long tail after that.
+
+| Core stage | Scope | Status |
+|---|---|---|
+| A | Registries: 9 NPC entity types, spawn eggs, creative tab | not started |
+| B | GirlEntity: Action enum, scene state machine, synched data | not started |
+| C | GeckoLib 4 model/renderer, convert geo/animation JSON | not started |
+| D | Action menu screen + networking payloads | not started |
+| E | Sound cues tied to animation keyframes | not started |
+| F | Player-participation rig + scene camera | not started |

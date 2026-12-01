@@ -207,5 +207,9 @@
  "gui.sexmod.wardrobe.search": "Search bones",
  "gui.sexmod.wardrobe.show_all": "Show all",
  "gui.sexmod.wardrobe.apply": "Apply",
- "gui.sexmod.wardrobe.empty": "Look at her for a moment first so her bones can be listed."
+ "gui.sexmod.wardrobe.empty": "Look at her for a moment first so her bones can be listed.",
+ "luna.dialogue.nobed": "Heh.. there is no bed nearby.. nya~",
+ "luna.dialogue.bedobscured": "Heh.. the bed is obscured.. nya~",
+ "msg.sexmod.no_bed": "There is no bed in sight.",
+ "msg.sexmod.bed_blocked": "The bed is obscured."
 }

@@ -199,7 +199,18 @@ public final class ClientTestDriver {
                 act(mc, type, scene[1]);
             }));
             STEPS.add(new Step(50, "shot first person " + type, mc -> shot(mc, String.format("%02d_%s_first_person", number, type.id))));
-            STEPS.add(new Step(5, "third person", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT)));
+            if (type == GirlType.ELLIE) STEPS.add(new Step(5, "meter on", mc -> {
+            com.trolmastercard.sexmod.client.HornyMeter.show();
+            com.trolmastercard.sexmod.client.HornyMeter.add(0.55);
+        }));
+        if (type == GirlType.ELLIE) STEPS.add(new Step(50, "shot meter", mc -> shot(mc, String.format("%02d_%s_meter", number, type.id))));
+        if (type == GirlType.ELLIE) STEPS.add(new Step(5, "meter full + transition", mc -> {
+            com.trolmastercard.sexmod.client.HornyMeter.add(1.0);
+            com.trolmastercard.sexmod.client.TransitionOverlay.start();
+        }));
+        if (type == GirlType.ELLIE) STEPS.add(new Step(24, "shot transition", mc -> shot(mc, String.format("%02d_%s_transition", number, type.id))));
+        if (type == GirlType.ELLIE) STEPS.add(new Step(60, "hold", mc -> {}));
+        STEPS.add(new Step(5, "third person", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT)));
             STEPS.add(new Step(20, "shot third person " + type, mc -> shot(mc, String.format("%02d_%s_third_person", number, type.id))));
             STEPS.add(new Step(5, "stop " + type, mc -> {
                 mc.options.setCameraType(CameraType.FIRST_PERSON);

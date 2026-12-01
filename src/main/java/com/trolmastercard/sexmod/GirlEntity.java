@@ -41,6 +41,7 @@ import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
@@ -73,6 +74,10 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private @Nullable BlockPos home;
     private boolean returningHome;
     private @Nullable Runnable scriptEnd;
+    private @Nullable PendingBed pendingBed;
+
+    /** A bedded scene waiting for the girl to reach her side of the bed. */
+    private record PendingBed(GirlActions.Action action, UUID player, GirlBeds.Spot spot, int ticks) {}
     /** Luna: ticks spent idle without an owner; once high enough she goes fishing. */
     public int fishingIdle;
     /** Set by PlayerForms while the owner of a player-form character has accepted a scene request. */
@@ -266,6 +271,10 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         return this.home;
     }
 
+    public boolean hasPendingBed() {
+        return this.pendingBed != null;
+    }
+
     public boolean isReturningHome() {
         return this.returningHome;
     }
@@ -321,7 +330,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             player.displayClientMessage(Component.translatable("msg.sexmod.too_far"), true);
             return;
         }
-        if (this.inScene()) {
+        if (this.inScene() || this.pendingBed != null) {
             this.sayEvent(GirlDialogue.Event.BUSY);
             player.displayClientMessage(Component.translatable("msg.sexmod.busy", this.getDisplayName()), true);
             return;
@@ -365,8 +374,29 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             player.displayClientMessage(Component.translatable("msg.sexmod.busy", this.getDisplayName()), true);
             return;
         }
+        GirlBeds.Spot bedSpot = null;
+        if (action.bed() != GirlBeds.Rule.NONE && !this.isPlayerForm()) {
+            GirlBeds.Result found = GirlBeds.find(this.level(), this.blockPosition(), action.bed());
+            if (found.spot() == null) {
+                this.sayEvent(found.bedSeen() ? GirlDialogue.Event.BED_BLOCKED : GirlDialogue.Event.NO_BED);
+                player.displayClientMessage(Component.translatable(found.bedSeen() ? "msg.sexmod.bed_blocked" : "msg.sexmod.no_bed"), true);
+                return;
+            }
+            bedSpot = found.spot();
+        }
         if (action.cost() != null && !this.isPlayerForm() && !charge(player, new ItemStack(action.cost()), action.count())) return;
+        if (bedSpot != null) {
+            // The original sends the girl to the bed first; the scene starts when she gets there.
+            this.pendingBed = new PendingBed(action, player.getUUID(), bedSpot, 0);
+            this.getNavigation().moveTo(bedSpot.stand().x, bedSpot.stand().y, bedSpot.stand().z, 1.0);
+            return;
+        }
+        this.startScene(player, action);
+    }
 
+    /** Begins the chosen scene (after payment and, for bedded scenes, after the walk to the bed). */
+    private void startScene(ServerPlayer player, GirlActions.Action action) {
+        AnimationIndex index = AnimationIndex.get(this.girlType);
         this.scene = action;
         this.lockRotation();
         if (action.partner()) {
@@ -503,6 +533,15 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         return true;
     }
 
+    /** The partner's meter is full and they pressed Jump: skip to the scene's final (cum) stage. */
+    public void finishByPlayer(ServerPlayer player) {
+        if (this.scene == null || !this.scene.partner() || !this.hasPassenger(player) || this.stripping) return;
+        int last = this.scene.stages().size() - 1;
+        if (this.stage >= last) return;
+        this.stage = last;
+        this.setAnimation(this.scene.stages().get(last));
+    }
+
     /** Called when the partner presses the "next stage" key: leaves a looping clip. */
     public void advanceByPlayer(ServerPlayer player) {
         if (this.scene == null || !this.hasPassenger(player) || this.stripping) return;
@@ -530,6 +569,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         if (this.level().isClientSide()) return;
         this.tickCompanion();
         this.tickAllie();
+        this.tickBedWalk();
         if (this.scene == null) {
             // Scenes are not saved, but riding is: after a reload the partner would stay mounted
             // on a character that walks around. Drop them, and clear any stale clip.
@@ -554,6 +594,35 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         } else if (!clip.loops() && this.stageTicks >= Math.max(1, Math.round(clip.seconds() * 20.0F))) {
             this.nextStage();
         }
+    }
+
+    private void tickBedWalk() {
+        PendingBed pending = this.pendingBed;
+        if (pending == null) return;
+        Player partner = this.level().getPlayerByUUID(pending.player());
+        if (!(partner instanceof ServerPlayer actor) || this.isRemoved() || this.inScene() || this.isDowned()) {
+            this.pendingBed = null;
+            return;
+        }
+        Vec3 stand = pending.spot().stand();
+        int ticks = pending.ticks() + 1;
+        boolean arrived = this.distanceToSqr(stand) < 0.6 || ticks > 200;
+        if (!arrived) {
+            if (ticks % 40 == 0) this.getNavigation().moveTo(stand.x, stand.y, stand.z, 1.0);
+            this.pendingBed = new PendingBed(pending.action(), pending.player(), pending.spot(), ticks);
+            return;
+        }
+        this.pendingBed = null;
+        this.getNavigation().stop();
+        this.teleportTo(stand.x, stand.y, stand.z);
+        this.setYRot(pending.spot().yaw());
+        this.setYHeadRot(pending.spot().yaw());
+        this.yBodyRot = pending.spot().yaw();
+        if (actor.distanceToSqr(this) > MAX_ACTION_DISTANCE_SQ * 4) {
+            actor.displayClientMessage(Component.translatable("msg.sexmod.too_far"), true);
+            return;
+        }
+        this.startScene(actor, pending.action());
     }
 
     private void tickCompanion() {

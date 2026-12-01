@@ -119,6 +119,11 @@ public class Main {
         registrar.playToServer(com.trolmastercard.sexmod.form.PickFormPayload.TYPE, com.trolmastercard.sexmod.form.PickFormPayload.CODEC, (payload, context) -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) com.trolmastercard.sexmod.form.PlayerForms.onPick(player, payload.form());
         });
+        registrar.playToServer(FinishScenePayload.TYPE, FinishScenePayload.CODEC, (payload, context) -> {
+            if (context.player() instanceof net.minecraft.server.level.ServerPlayer player && player.getVehicle() instanceof GirlEntity girl) {
+                girl.finishByPlayer(player);
+            }
+        });
         registrar.playToServer(SetBonesPayload.TYPE, SetBonesPayload.CODEC, (payload, context) -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer player
                     && player.level().getEntity(payload.entityId()) instanceof GirlEntity girl) {

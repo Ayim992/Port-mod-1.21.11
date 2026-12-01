@@ -58,6 +58,9 @@ public final class SexmodGameTests {
         TESTS.put("wardrobe_needs_the_wand", SexmodGameTests::wardrobe);
         TESTS.put("all_templates_have_sane_blocks", SexmodGameTests::templateBlocks);
         TESTS.put("loot_tables_and_guide_book_load", SexmodGameTests::dataAndBook);
+        TESTS.put("full_meter_jump_finishes_the_scene", SexmodGameTests::finishByJump);
+        TESTS.put("bedded_scene_needs_a_bed", SexmodGameTests::bedRefusal);
+        TESTS.put("bedded_scene_walks_to_the_bed", SexmodGameTests::bedWalk);
         TESTS.put("slime_hops", SexmodGameTests::slimeHops);
         TESTS.put("luna_goes_fishing", SexmodGameTests::lunaFishes);
         TESTS.put("menus_match_the_scope", SexmodGameTests::menus);
@@ -277,6 +280,50 @@ public final class SexmodGameTests {
         h.assertTrue(content != null && content.pages().size() >= 6, "the guide book should have its pages");
         h.assertTrue(h.getLevel().getServer().registryAccess().lookupOrThrow(Registries.STRUCTURE).get(ResourceKey.create(Registries.STRUCTURE, Main.id("luna_house"))).isPresent(), "luna house structure data must load");
         h.succeed();
+    }
+
+    private static void finishByJump(GameTestHelper h) {
+        GirlEntity girl = spawn(h, GirlType.JENNY, 8, 8);
+        ServerPlayer player = levelPlayer(h, girl);
+        girl.performAction(player, "boobjob");
+        h.assertTrue(girl.isVehicle(), "partner scene started");
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(!girl.getAnimation().equals("strip") && girl.inScene(), "wait for the undressing to be over"))
+                .thenExecute(() -> {
+                    girl.finishByPlayer(player);
+                    h.assertTrue(girl.getAnimation().equals("paizuri_cum"), "jumping with a full meter goes to the cum stage, got " + girl.getAnimation());
+                })
+                .thenWaitUntil(() -> h.assertTrue(!girl.inScene() && !girl.isVehicle(), "and the scene ends after it"))
+                .thenSucceed();
+    }
+
+    private static void bedRefusal(GameTestHelper h) {
+        GirlEntity jenny = spawn(h, GirlType.JENNY, 8, 8);
+        ServerPlayer player = survivalPlayer(h, jenny);
+        player.getInventory().add(new ItemStack(Items.DIAMOND, 2));
+        jenny.performAction(player, "doggy");
+        h.assertTrue(!jenny.inScene() && !jenny.hasPendingBed(), "without a bed there is no scene");
+        h.assertTrue(player.getInventory().countItem(Items.DIAMOND) == 2, "and nothing is charged");
+        h.succeed();
+    }
+
+    private static void bedWalk(GameTestHelper h) {
+        // A bed 6 blocks away: foot at (12,1,8), head at (13,1,8).
+        var foot = net.minecraft.world.level.block.Blocks.RED_BED.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.FOOT)
+                .setValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING, net.minecraft.core.Direction.EAST);
+        h.setBlock(new BlockPos(12, 1, 8), foot);
+        h.setBlock(new BlockPos(13, 1, 8), foot.setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        GirlEntity jenny = spawn(h, GirlType.JENNY, 6, 8);
+        ServerPlayer player = levelPlayer(h, jenny);
+        jenny.performAction(player, "doggy");
+        h.assertTrue(jenny.hasPendingBed() && !jenny.inScene(), "she walks to the bed first");
+        h.succeedWhen(() -> {
+            h.assertTrue(jenny.inScene() && jenny.isVehicle(), "then the scene starts with the partner on her");
+            h.assertTrue(jenny.getAnimation().equals("doggygoonbed"), "starting with the climb onto the bed, got " + jenny.getAnimation());
+            var bed = h.absolutePos(new BlockPos(12, 1, 8));
+            h.assertTrue(jenny.position().distanceTo(net.minecraft.world.phys.Vec3.atBottomCenterOf(bed)) < 2.2, "standing beside the bed");
+        });
     }
 
     private static void slimeHops(GameTestHelper h) {

@@ -45,12 +45,20 @@ public final class ClientSetup {
             GirlEntity.playCue = (girl, cue) -> {
                 CueSounds.play(girl, girl.girlType().id, cue);
                 CueDialogue.say(girl, girl.girlType().id, cue);
+                MeterCues.apply(girl.girlType().id, cue);
+                if (cue.equalsIgnoreCase("blackscreen")) TransitionOverlay.start();
             };
         }
 
         @SubscribeEvent
         public static void registerKeys(RegisterKeyMappingsEvent event) {
             event.register(ADVANCE);
+        }
+
+        @SubscribeEvent
+        public static void registerLayers(net.neoforged.neoforge.client.event.RegisterGuiLayersEvent event) {
+            event.registerAboveAll(Main.id("horny_meter"), HornyMeter::render);
+            event.registerAboveAll(Main.id("transition"), TransitionOverlay::render);
         }
     }
 
@@ -72,6 +80,8 @@ public final class ClientSetup {
         @SubscribeEvent
         public static void tick(ClientTickEvent.Post event) {
             Minecraft client = Minecraft.getInstance();
+            HornyMeter.tick(client);
+            TransitionOverlay.tick();
             boolean inScene = client.player != null && client.player.getVehicle() instanceof GirlEntity;
             if (inScene && cameraBeforeScene == null) {
                 cameraBeforeScene = client.options.getCameraType();

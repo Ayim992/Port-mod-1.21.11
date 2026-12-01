@@ -23,7 +23,11 @@ public final class GirlActions {
     public static final String EQUIPMENT = "equipment";
     public static final String STORAGE = "storage";
 
-    public record Action(String id, @Nullable Item cost, int count, boolean partner, boolean stripFirst, List<String> stages) {
+    public record Action(String id, @Nullable Item cost, int count, boolean partner, boolean stripFirst, List<String> stages, GirlBeds.Rule bed) {
+        public Action(String id, @Nullable Item cost, int count, boolean partner, boolean stripFirst, List<String> stages) {
+            this(id, cost, count, partner, stripFirst, stages, GirlBeds.Rule.NONE);
+        }
+
         public String translationKey() {
             return "action.sexmod." + this.id;
         }
@@ -34,7 +38,7 @@ public final class GirlActions {
     static {
         add(GirlType.JENNY, scene("blowjob", Items.EMERALD, 3, true, "blowjobintro", "blowjobsuck", "blowjobthrust", "blowjobcum"));
         add(GirlType.JENNY, scene("boobjob", Items.ENDER_PEARL, 2, true, "paizuri_start", "paizuri_slow", "paizuri_fast", "paizuri_cum"));
-        add(GirlType.JENNY, scene("doggy", Items.DIAMOND, 2, true, "doggystart", "doggyslow", "doggyfast_soft", "doggyfast_hard", "doggycum"));
+        add(GirlType.JENNY, bedScene(GirlBeds.Rule.ANY, "doggy", Items.DIAMOND, 2, true, "doggygoonbed", "doggystart", "doggyslow", "doggyfast_soft", "doggyfast_hard", "doggycum"));
         add(GirlType.JENNY, solo("wave", "wave"));
 
         add(GirlType.ELLIE, scene("missionary", null, 0, true, "missionary_start", "missionary_slow", "missionary_fast", "missionary_cum"));
@@ -42,15 +46,15 @@ public final class GirlActions {
         add(GirlType.ELLIE, scene("carry", null, 0, true, "carry_intro", "carry_slow1", "carry_slow2", "carry_fast", "carry_cum"));
         add(GirlType.ELLIE, scene("hug", null, 0, false, "hug"));
 
-        add(GirlType.BIA, scene("anal", null, 0, true, "anal_prepare", "anal_start", "anal_slow", "anal_fast", "anal_cum"));
-        add(GirlType.BIA, scene("prone_doggy", null, 0, true, "prone_doggy_intro", "prone_doggy_insert", "prone_doggy_soft", "prone_doggy_hard1", "prone_doggy_cum"));
+        add(GirlType.BIA, bedScene(GirlBeds.Rule.END, "anal", null, 0, true, "anal_prepare", "anal_start", "anal_slow", "anal_fast", "anal_cum"));
+        add(GirlType.BIA, bedScene(GirlBeds.Rule.END, "prone_doggy", null, 0, true, "sitdown", "prone_doggy_intro", "prone_doggy_insert", "prone_doggy_soft", "prone_doggy_hard1", "prone_doggy_cum"));
         add(GirlType.BIA, scene("headpat", null, 0, false, "headpat"));
         add(GirlType.BIA, solo("wave", "wave"));
         add(GirlType.BIA, solo("talk", "talk_horny", "talk_response"));
 
         add(GirlType.BEE, scene("sex", null, 0, false, "sex_start", "sex_slow", "sex_fast", "sex_cum"));
 
-        add(GirlType.LUNA, scene("sex", Items.COD, 3, false, "sitting_intro", "sitting_slow", "sitting_fast", "sitting_cum"));
+        add(GirlType.LUNA, bedScene(GirlBeds.Rule.ANY, "sex", Items.COD, 3, false, "sitting_intro", "sitting_slow", "sitting_fast", "sitting_cum"));
         add(GirlType.LUNA, scene("touch_boobs", Items.SALMON, 2, false, "touch_boobs_intro", "touch_boobs_slow", "touch_boobs_fast", "touch_boobs_cum"));
         add(GirlType.LUNA, scene("headpat", null, 0, false, "head_pat"));
 
@@ -73,6 +77,11 @@ public final class GirlActions {
         return new Action(id, cost, count, true, stripFirst, List.of(stages));
     }
 
+    /** A scene that needs a bed: the girl walks to one first (the original's goToSexBed). */
+    private static Action bedScene(GirlBeds.Rule rule, String id, @Nullable Item cost, int count, boolean stripFirst, String... stages) {
+        return new Action(id, cost, count, true, stripFirst, List.of(stages), rule);
+    }
+
     private static Action solo(String id, String... stages) {
         return new Action(id, null, 0, false, false, List.of(stages));
     }
@@ -88,7 +97,7 @@ public final class GirlActions {
         for (Action action : ACTIONS.getOrDefault(type, List.of())) {
             List<String> stages = action.stages().stream().filter(index::has).toList();
             if (!stages.isEmpty()) {
-                result.add(new Action(action.id(), action.cost(), action.count(), action.partner(), action.stripFirst(), stages));
+                result.add(new Action(action.id(), action.cost(), action.count(), action.partner(), action.stripFirst(), stages, action.bed()));
             }
         }
         return result;

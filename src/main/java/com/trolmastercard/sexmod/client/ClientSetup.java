@@ -40,7 +40,10 @@ public final class ClientSetup {
                 event.registerEntityRenderer(Main.GIRLS.get(type).get(), context -> new GirlRenderer<>(context, type));
             }
             GirlEntity.openMenu = girl -> Minecraft.getInstance().setScreen(new ActionScreen(girl));
-            GirlEntity.playCue = (girl, cue) -> CueSounds.play(girl, girl.girlType().id, cue);
+            GirlEntity.playCue = (girl, cue) -> {
+                CueSounds.play(girl, girl.girlType().id, cue);
+                CueDialogue.say(girl, girl.girlType().id, cue);
+            };
         }
 
         @SubscribeEvent

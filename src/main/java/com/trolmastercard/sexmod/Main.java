@@ -1,5 +1,6 @@
 package com.trolmastercard.sexmod;
 
+import com.trolmastercard.sexmod.registry.ModEffects;
 import com.trolmastercard.sexmod.registry.ModSounds;
 import java.util.EnumMap;
 import java.util.Map;
@@ -62,6 +63,8 @@ public class Main {
         ENTITY_TYPES.register(modBus);
         ITEMS.register(modBus);
         ModSounds.SOUNDS.register(modBus);
+        ModEffects.EFFECTS.register(modBus);
+        ModEffects.POTIONS.register(modBus);
         modBus.addListener(Main::registerAttributes);
         modBus.addListener(Main::fillCreativeTab);
         modBus.addListener(Main::registerPayloads);

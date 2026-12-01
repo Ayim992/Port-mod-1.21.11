@@ -175,5 +175,16 @@
  "gui.sexmod.age.title": "Adult content warning",
  "gui.sexmod.age.text": "This mod contains pornographic content. Continue only if you are at least 18 years old.",
  "gui.sexmod.age.yes": "I'm at least 18",
- "gui.sexmod.age.no": "I'm under 18 — quit"
+ "gui.sexmod.age.no": "I'm under 18 — quit",
+ "effect.sexmod.horny": "Horny",
+ "item.minecraft.potion.effect.horny": "Potion of Horny",
+ "item.minecraft.splash_potion.effect.horny": "Splash Potion of Horny",
+ "item.minecraft.lingering_potion.effect.horny": "Lingering Potion of Horny",
+ "item.minecraft.tipped_arrow.effect.horny": "Arrow of Horny",
+ "action.sexmod.follow": "Follow me",
+ "action.sexmod.unfollow": "Stop following me",
+ "action.sexmod.sethome": "Set new home",
+ "action.sexmod.gohome": "Go home",
+ "action.sexmod.equipment": "Equipment",
+ "msg.sexmod.home_set": "New home set."
 }

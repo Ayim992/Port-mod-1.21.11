@@ -29,6 +29,20 @@ public class ActionScreen extends Screen {
             this.options.add(new Option(action.id(), action.cost() == null ? name
                     : Component.translatable("gui.sexmod.cost", name, action.count(), new ItemStack(action.cost()).getHoverName())));
         }
+        if (girl.girlType().companion) {
+            var me = net.minecraft.client.Minecraft.getInstance().player;
+            boolean mine = me != null && me.getUUID().equals(girl.getOwnerId());
+            if (!girl.hasOwner()) {
+                this.options.add(new Option(GirlActions.FOLLOW, Component.translatable("action.sexmod.follow")));
+            } else if (mine) {
+                this.options.add(new Option(GirlActions.UNFOLLOW, Component.translatable("action.sexmod.unfollow")));
+                this.options.add(new Option(GirlActions.EQUIPMENT, Component.translatable("action.sexmod.equipment")));
+            }
+            if (!girl.hasOwner() || mine) {
+                this.options.add(new Option(GirlActions.SET_HOME, Component.translatable("action.sexmod.sethome")));
+                this.options.add(new Option(GirlActions.GO_HOME, Component.translatable("action.sexmod.gohome")));
+            }
+        }
         if (girl.girlType().hasOutfit()) {
             this.options.add(girl.isDressed()
                     ? new Option(GirlActions.STRIP, Component.translatable("action.sexmod.strip"))

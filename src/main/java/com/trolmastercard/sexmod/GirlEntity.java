@@ -7,8 +7,14 @@ import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.animation.object.PlayState;
 import software.bernie.geckolib.util.GeckoLibUtil;
+import com.trolmastercard.sexmod.ai.CompanionGoals;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -20,6 +26,11 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -40,6 +51,9 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private static final EntityDataAccessor<String> ANIMATION = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> ANIMATION_SEQ = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DRESSED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
+    /** Owner UUID as a string; empty means no owner. */
+    private static final EntityDataAccessor<String> OWNER = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Boolean> DOWNED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final double MAX_ACTION_DISTANCE_SQ = 8.0 * 8.0;
 
     /** Set by the client entrypoint; opens the action menu. */
@@ -48,6 +62,9 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     public static BiConsumer<GirlEntity, String> playCue = (girl, cue) -> {};
 
     private final GirlType girlType;
+    private final GirlInventory inventory = new GirlInventory(this);
+    private @Nullable BlockPos home;
+    private boolean returningHome;
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
 
     private GirlActions.@Nullable Action scene;
@@ -59,10 +76,15 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     public GirlEntity(EntityType<? extends GirlEntity> entityType, Level level, GirlType girlType) {
         super(entityType, level);
         this.girlType = girlType;
+        if (girlType.companion) {
+            this.inventory.setItem(GirlInventory.WEAPON, new ItemStack(Items.IRON_SWORD));
+            this.inventory.setItem(GirlInventory.BOW, new ItemStack(Items.BOW));
+        }
     }
 
     public static AttributeSupplier.Builder createAttributes() {
-        return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 20.0).add(Attributes.MOVEMENT_SPEED, 0.25);
+        return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 20.0).add(Attributes.MOVEMENT_SPEED, 0.25)
+                .add(Attributes.ATTACK_DAMAGE, 2.0).add(Attributes.FOLLOW_RANGE, 32.0);
     }
 
     public GirlType girlType() {
@@ -72,9 +94,19 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        this.goalSelector.addGoal(1, new WaterAvoidingRandomStrollGoal(this, 0.7));
-        this.goalSelector.addGoal(2, new LookAtPlayerGoal(this, Player.class, 8.0F));
-        this.goalSelector.addGoal(3, new RandomLookAroundGoal(this));
+        if (this.girlType.companion) {
+            this.goalSelector.addGoal(1, new CompanionGoals.Combat(this));
+            this.goalSelector.addGoal(2, new CompanionGoals.Follow(this));
+            this.goalSelector.addGoal(3, new CompanionGoals.GoHome(this));
+        }
+        this.goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, 0.7) {
+            @Override
+            public boolean canUse() {
+                return !GirlEntity.this.hasOwner() && !GirlEntity.this.isReturningHome() && super.canUse();
+            }
+        });
+        this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0F));
+        this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
     }
 
     @Override
@@ -83,6 +115,8 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         builder.define(ANIMATION, "");
         builder.define(ANIMATION_SEQ, 0);
         builder.define(DRESSED, true);
+        builder.define(OWNER, "");
+        builder.define(DOWNED, false);
     }
 
     // --- synced state -------------------------------------------------------------------------
@@ -114,6 +148,83 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         return !this.getAnimation().isEmpty();
     }
 
+    // --- companion state ------------------------------------------------------------------------
+
+    public @Nullable UUID getOwnerId() {
+        String raw = this.entityData.get(OWNER);
+        if (raw.isEmpty()) return null;
+        try {
+            return UUID.fromString(raw);
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+
+    public boolean hasOwner() {
+        return !this.entityData.get(OWNER).isEmpty();
+    }
+
+    public @Nullable Player getOwnerPlayer() {
+        UUID id = this.getOwnerId();
+        return id == null ? null : this.level().getPlayerByUUID(id);
+    }
+
+    public void setOwner(@Nullable UUID owner) {
+        this.entityData.set(OWNER, owner == null ? "" : owner.toString());
+    }
+
+    public boolean isDowned() {
+        return this.entityData.get(DOWNED);
+    }
+
+    public GirlInventory inventory() {
+        return this.inventory;
+    }
+
+    public @Nullable BlockPos home() {
+        return this.home;
+    }
+
+    public boolean isReturningHome() {
+        return this.returningHome;
+    }
+
+    public void setReturningHome(boolean returningHome) {
+        this.returningHome = returningHome;
+    }
+
+    /** True if the stack can be worn in the given armour slot. */
+    public boolean isValidEquipment(ItemStack stack, EquipmentSlot slot) {
+        var equippable = stack.get(DataComponents.EQUIPPABLE);
+        return equippable != null && equippable.slot() == slot;
+    }
+
+    /** Mirrors the equipment container into the real equipment slots so armour and sword take effect. */
+    public void syncEquipment() {
+        if (this.level().isClientSide()) return;
+        for (int slot = 0; slot < GirlInventory.USED; slot++) {
+            EquipmentSlot equipmentSlot = GirlInventory.equipmentFor(slot);
+            if (equipmentSlot != null) {
+                this.setItemSlot(equipmentSlot, this.inventory.getItem(slot).copy());
+                this.setDropChance(equipmentSlot, 0.0F);
+            }
+        }
+    }
+
+    /** The girl says a line to everyone nearby, like the original's chat messages. */
+    public void say(String key, Object... args) {
+        if (this.level().isClientSide()) return;
+        Component line = Component.literal("<").append(this.getDisplayName()).append("> ").append(Component.translatable(key, args));
+        for (Player player : this.level().getEntitiesOfClass(Player.class, this.getBoundingBox().inflate(40.0))) {
+            player.displayClientMessage(line, false);
+        }
+    }
+
+    private void sayEvent(GirlDialogue.Event event, Object... args) {
+        String key = GirlDialogue.key(this.girlType, event);
+        if (key != null) this.say(key, args);
+    }
+
     // --- interaction --------------------------------------------------------------------------
 
     @Override
@@ -130,10 +241,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             return;
         }
         if (this.inScene()) {
+            this.sayEvent(GirlDialogue.Event.BUSY);
             player.displayClientMessage(Component.translatable("msg.sexmod.busy", this.getDisplayName()), true);
             return;
         }
         AnimationIndex index = AnimationIndex.get(this.girlType);
+        if (this.girlType.companion && this.performCompanionAction(player, actionId)) return;
         if (GirlActions.DRESS.equals(actionId)) {
             if (!this.girlType.hasOutfit()) return;
             this.setDressed(true);
@@ -183,6 +296,46 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         }
     }
 
+    /** Follow / stop following / home / equipment. Returns true when the id was one of those. */
+    private boolean performCompanionAction(ServerPlayer player, String actionId) {
+        switch (actionId) {
+            case GirlActions.FOLLOW -> {
+                if (this.hasOwner()) return true;
+                this.setOwner(player.getUUID());
+                this.returningHome = false;
+                this.sayEvent(GirlDialogue.Event.FOLLOW, player.getDisplayName());
+            }
+            case GirlActions.UNFOLLOW -> {
+                if (!player.getUUID().equals(this.getOwnerId())) return true;
+                this.setOwner(null);
+                this.returningHome = true;
+                this.sayEvent(GirlDialogue.Event.UNFOLLOW);
+            }
+            case GirlActions.SET_HOME -> {
+                if (this.hasOwner() && !player.getUUID().equals(this.getOwnerId())) return true;
+                this.home = this.blockPosition();
+                player.displayClientMessage(Component.translatable("msg.sexmod.home_set"), true);
+            }
+            case GirlActions.GO_HOME -> {
+                if (this.hasOwner() && !player.getUUID().equals(this.getOwnerId())) return true;
+                this.setOwner(null);
+                if (this.home != null) {
+                    this.level().playSound(null, this.blockPosition(), net.minecraft.sounds.SoundEvents.ENDER_PEARL_THROW, net.minecraft.sounds.SoundSource.NEUTRAL, 1.0F, 1.0F);
+                    this.teleportTo(this.home.getX() + 0.5, this.home.getY(), this.home.getZ() + 0.5);
+                }
+                this.sayEvent(GirlDialogue.Event.GO_HOME);
+            }
+            case GirlActions.EQUIPMENT -> {
+                if (!player.getUUID().equals(this.getOwnerId())) return true;
+                player.openMenu(new SimpleMenuProvider((id, inventory, p) -> this.inventory.createMenu(id, inventory), this.getDisplayName()));
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Called when the partner presses the "next stage" key: leaves a looping clip. */
     public void advanceByPlayer(ServerPlayer player) {
         if (this.scene == null || !this.hasPassenger(player) || this.stripping) return;
@@ -191,7 +344,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     }
 
     private static boolean charge(ServerPlayer player, ItemStack price, int count) {
-        if (player.isCreative()) return true;
+        if (player.isCreative() || player.hasEffect(com.trolmastercard.sexmod.registry.ModEffects.HORNY)) return true;
         var inventory = player.getInventory();
         int found = inventory.clearOrCountMatchingItems(stack -> ItemStack.isSameItem(stack, price), 0, player.inventoryMenu.getCraftSlots());
         if (found < count) {
@@ -208,6 +361,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     public void tick() {
         super.tick();
         if (this.level().isClientSide()) return;
+        this.tickCompanion();
         if (this.scene == null) {
             // Scenes are not saved, but riding is: after a reload the partner would stay mounted
             // on a character that walks around. Drop them, and clear any stale clip.
@@ -232,6 +386,25 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         } else if (!clip.loops() && this.stageTicks >= Math.max(1, Math.round(clip.seconds() * 20.0F))) {
             this.nextStage();
         }
+    }
+
+    private void tickCompanion() {
+        if (this.home == null) this.home = this.blockPosition();
+        if (this.tickCount == 1) this.syncEquipment();
+        if (this.tickCount % 80 != 0 || this.getHealth() >= this.getMaxHealth()) return;
+        if (!this.girlType.companion || !this.hasOwner()) {
+            this.heal(1.0F);
+            return;
+        }
+        boolean hostiles = !this.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+                this.getBoundingBox().inflate(7.0, 1.0, 7.0), mob -> mob instanceof Enemy).isEmpty();
+        float amount = hostiles ? 1.0F : 4.0F;
+        this.heal(amount);
+        if (this.level() instanceof ServerLevel server) {
+            server.sendParticles(ParticleTypes.HEART, this.getX(), this.getY() + 1.0 + this.random.nextDouble(),
+                    this.getZ(), (int)amount, 1.0, 1.0, 1.0, this.random.nextGaussian());
+        }
+        if (this.isDowned() && this.getHealth() >= this.getMaxHealth()) this.entityData.set(DOWNED, false);
     }
 
     private void nextStage() {
@@ -263,7 +436,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     @Override
     protected boolean isImmobile() {
-        return super.isImmobile() || this.inScene();
+        return super.isImmobile() || this.inScene() || this.isDowned();
     }
 
     // --- riding: the partner is hidden and drawn through the character's own player rig ---------
@@ -305,7 +478,24 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
         // The original characters enter their own states instead of dying to player hits.
         if (source.getEntity() instanceof Player) return false;
+        if (this.girlType.companion && this.hasOwner() && !this.isDowned() && amount >= this.getHealth()) {
+            // Bound girls go down at 0 HP instead of dying; healing to full gets them back up.
+            this.entityData.set(DOWNED, true);
+            this.setHealth(1.0F);
+            this.setTarget(null);
+            return true;
+        }
         return super.hurtServer(level, source, amount);
+    }
+
+    @Override
+    protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {
+        super.dropCustomDeathLoot(level, source, recentlyHit);
+        for (int slot = 0; slot < this.inventory.getContainerSize(); slot++) {
+            ItemStack stack = this.inventory.getItem(slot);
+            if (!stack.isEmpty()) this.spawnAtLocation(level, stack.copy());
+        }
+        this.inventory.clearContent();
     }
 
     @Override
@@ -317,12 +507,22 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     protected void addAdditionalSaveData(ValueOutput output) {
         super.addAdditionalSaveData(output);
         output.putBoolean("Dressed", this.entityData.get(DRESSED));
+        output.storeNullable("Owner", UUIDUtil.CODEC, this.getOwnerId());
+        output.storeNullable("Home", BlockPos.CODEC, this.home);
+        output.putBoolean("Downed", this.isDowned());
+        net.minecraft.world.ContainerHelper.saveAllItems(output, this.inventory.getItems());
     }
 
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
         this.setDressed(input.getBooleanOr("Dressed", true));
+        this.setOwner(input.read("Owner", UUIDUtil.CODEC).orElse(null));
+        this.home = input.read("Home", BlockPos.CODEC).orElse(null);
+        this.entityData.set(DOWNED, input.getBooleanOr("Downed", false));
+        this.inventory.clearContent();
+        net.minecraft.world.ContainerHelper.loadAllItems(input, this.inventory.getItems());
+        this.syncEquipment();
     }
 
     // --- GeckoLib -------------------------------------------------------------------------------

@@ -16,6 +16,11 @@ import org.jspecify.annotations.Nullable;
 public final class GirlActions {
     public static final String STRIP = "strip";
     public static final String DRESS = "dress";
+    public static final String FOLLOW = "follow";
+    public static final String UNFOLLOW = "unfollow";
+    public static final String SET_HOME = "sethome";
+    public static final String GO_HOME = "gohome";
+    public static final String EQUIPMENT = "equipment";
 
     public record Action(String id, @Nullable Item cost, int count, boolean partner, boolean stripFirst, List<String> stages) {
         public String translationKey() {

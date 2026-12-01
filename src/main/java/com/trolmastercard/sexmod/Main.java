@@ -34,6 +34,9 @@ public class Main {
     public static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, MODID);
 
+    public static final DeferredHolder<Item, Item> ALLIES_LAMP = ITEMS.register("allies_lamp", () -> new com.trolmastercard.sexmod.item.AlliesLampItem(
+            new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("allies_lamp"))).stacksTo(1)));
+
     public static final Map<GirlType, DeferredHolder<EntityType<?>, EntityType<GirlEntity>>> GIRLS = new EnumMap<>(GirlType.class);
     public static final Map<GirlType, DeferredHolder<Item, Item>> SPAWN_EGGS = new EnumMap<>(GirlType.class);
 
@@ -63,6 +66,7 @@ public class Main {
         ENTITY_TYPES.register(modBus);
         ITEMS.register(modBus);
         ModSounds.SOUNDS.register(modBus);
+        com.trolmastercard.sexmod.registry.ModComponents.COMPONENTS.register(modBus);
         ModEffects.EFFECTS.register(modBus);
         ModEffects.POTIONS.register(modBus);
         modBus.addListener(Main::registerAttributes);
@@ -79,10 +83,16 @@ public class Main {
         if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
             SPAWN_EGGS.values().forEach(egg -> event.accept(egg.get()));
         }
+        if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
+            event.accept(ALLIES_LAMP.get());
+        }
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("1");
+        registrar.playToClient(OpenMenuPayload.TYPE, OpenMenuPayload.CODEC, (payload, context) -> {
+            if (context.player().level().getEntity(payload.entityId()) instanceof GirlEntity girl) GirlEntity.openMenu.accept(girl);
+        });
         registrar.playToServer(ActionPayload.TYPE, ActionPayload.CODEC, (payload, context) -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer player
                     && player.level().getEntity(payload.entityId()) instanceof GirlEntity girl) {

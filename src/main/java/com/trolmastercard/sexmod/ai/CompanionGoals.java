@@ -35,6 +35,7 @@ public final class CompanionGoals {
 
         @Override
         public boolean canUse() {
+            if (!this.girl.isCompanion()) return false;
             Player player = this.girl.getOwnerPlayer();
             if (player == null || player.isSpectator() || this.girl.isDowned() || this.girl.inScene()) return false;
             if (this.girl.distanceToSqr(player) < 9.0) return false;
@@ -91,6 +92,7 @@ public final class CompanionGoals {
         private @Nullable LivingEntity target;
         private int attackTimer;
         private int bowTimer;
+        private int scanCooldown;
 
         public Combat(GirlEntity girl) {
             this.girl = girl;
@@ -107,8 +109,12 @@ public final class CompanionGoals {
 
         @Override
         public boolean canUse() {
+            if (!this.girl.isCompanion()) return false;
             Player owner = this.girl.getOwnerPlayer();
-            if (owner == null || this.girl.isDowned() || this.girl.inScene() || this.girl.tickCount % 10 != 0) return false;
+            if (owner == null || this.girl.isDowned() || this.girl.inScene()) return false;
+            // canUse() only runs every other tick (and only on ticks where tickCount + id is even), so count calls.
+            if (--this.scanCooldown > 0) return false;
+            this.scanCooldown = 5;
             LivingEntity found = null;
             for (LivingEntity candidate : new LivingEntity[] {this.girl.getLastHurtByMob(), owner.getLastHurtByMob(), owner.getLastHurtMob()}) {
                 if (this.valid(candidate, owner)) {
@@ -200,7 +206,7 @@ public final class CompanionGoals {
 
         @Override
         public boolean canUse() {
-            return this.girl.isReturningHome() && this.girl.home() != null && !this.girl.hasOwner() && !this.girl.inScene();
+            return this.girl.isCompanion() && this.girl.isReturningHome() && this.girl.home() != null && !this.girl.hasOwner() && !this.girl.inScene();
         }
 
         @Override

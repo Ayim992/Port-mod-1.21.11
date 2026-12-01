@@ -54,6 +54,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     /** Owner UUID as a string; empty means no owner. */
     private static final EntityDataAccessor<String> OWNER = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> DOWNED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> SUMMON_FIRST = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final double MAX_ACTION_DISTANCE_SQ = 8.0 * 8.0;
 
     /** Set by the client entrypoint; opens the action menu. */
@@ -65,6 +66,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private final GirlInventory inventory = new GirlInventory(this);
     private @Nullable BlockPos home;
     private boolean returningHome;
+    /** Allie only: 0 not summoned, 1 intro playing, 2 waiting for the wish, 3 vanishing. */
+    private int summonStage;
+    private int summonTicks;
+    private int vanishTimer = -1;
+    private boolean sandSummon;
+    private int usesAtSummon;
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
 
     private GirlActions.@Nullable Action scene;
@@ -91,14 +98,18 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         return this.girlType;
     }
 
+    /** False while the constructor is still running (girlType not assigned yet). */
+    public boolean isCompanion() {
+        return this.girlType != null && this.girlType.companion;
+    }
+
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        if (this.girlType.companion) {
-            this.goalSelector.addGoal(1, new CompanionGoals.Combat(this));
-            this.goalSelector.addGoal(2, new CompanionGoals.Follow(this));
-            this.goalSelector.addGoal(3, new CompanionGoals.GoHome(this));
-        }
+        // Called from the Mob constructor, before girlType is assigned: the companion goals check lazily.
+        this.goalSelector.addGoal(1, new CompanionGoals.Combat(this));
+        this.goalSelector.addGoal(2, new CompanionGoals.Follow(this));
+        this.goalSelector.addGoal(3, new CompanionGoals.GoHome(this));
         this.goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, 0.7) {
             @Override
             public boolean canUse() {
@@ -117,6 +128,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         builder.define(DRESSED, true);
         builder.define(OWNER, "");
         builder.define(DOWNED, false);
+        builder.define(SUMMON_FIRST, false);
     }
 
     // --- synced state -------------------------------------------------------------------------
@@ -245,6 +257,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             player.displayClientMessage(Component.translatable("msg.sexmod.busy", this.getDisplayName()), true);
             return;
         }
+        if (this.girlType == GirlType.ALLIE && (this.summonStage != 2 || !player.getUUID().equals(this.getOwnerId()))) return;
         AnimationIndex index = AnimationIndex.get(this.girlType);
         if (this.girlType.companion && this.performCompanionAction(player, actionId)) return;
         if (GirlActions.DRESS.equals(actionId)) {
@@ -294,6 +307,70 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             this.stripping = false;
             this.setAnimation(action.stages().get(0));
         }
+    }
+
+    /** Allie: called by the Allies lamp right after she is spawned. */
+    public void beginSummon(Player summoner, boolean first, int usesAfter, boolean sand) {
+        this.setOwner(summoner.getUUID());
+        this.entityData.set(SUMMON_FIRST, first);
+        this.usesAtSummon = usesAfter;
+        this.sandSummon = sand;
+        this.summonStage = 1;
+        this.summonTicks = 0;
+        String clip = sand ? "summon_sand" : first ? "summon" : "summon_normal";
+        this.scene = new GirlActions.Action("summon", null, 0, false, false, java.util.List.of(clip));
+        this.stage = 0;
+        this.stripping = false;
+        this.lockRotation();
+        this.setAnimation(clip);
+    }
+
+    public int summonStage() {
+        return this.summonStage;
+    }
+
+    /** Allie: what happens when a scripted or chosen scene finishes. */
+    private void allieSceneEnded(GirlActions.@Nullable Action ended) {
+        if (this.summonStage == 1) {
+            if (this.sandSummon) {
+                this.summonStage = 3;
+                this.vanishTimer = 40;
+            } else {
+                this.summonStage = 2;
+                this.summonTicks = 0;
+                Player owner = this.getOwnerPlayer();
+                if (owner instanceof ServerPlayer serverPlayer && serverPlayer.connection.hasChannel(OpenMenuPayload.TYPE)) {
+                    net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(serverPlayer, new OpenMenuPayload(this.getId()));
+                }
+            }
+        } else if (this.summonStage == 2 && ended != null) {
+            if ("rich".equals(ended.id())) this.grantRichWish();
+            this.summonStage = 3;
+            this.vanishTimer = 40;
+        }
+    }
+
+    private void grantRichWish() {
+        if (!(this.level() instanceof ServerLevel server)) return;
+        this.spawnAtLocation(server, new ItemStack(Items.DIAMOND, this.random.nextInt(2) + 1));
+        this.spawnAtLocation(server, new ItemStack(Items.EMERALD, this.random.nextInt(2) + 1));
+        this.spawnAtLocation(server, new ItemStack(Items.GOLD_INGOT, this.random.nextInt(2) + 1));
+    }
+
+    private void tickAllie() {
+        if (this.summonStage == 0) return;
+        if (this.vanishTimer >= 0) {
+            if (this.level() instanceof ServerLevel server) {
+                server.sendParticles(ParticleTypes.ENCHANTED_HIT, this.getX(), this.getY() + 1.0, this.getZ(), 6, 0.4, 0.8, 0.4, 0.05);
+            }
+            if (this.vanishTimer-- == 0) this.discard();
+            return;
+        }
+        if (this.summonStage == 2 && this.scene == null && ++this.summonTicks > 2400) {
+            this.summonStage = 3;
+            this.vanishTimer = 40;
+        }
+        if (this.getOwnerPlayer() == null && this.tickCount % 200 == 0) this.discard();
     }
 
     /** Follow / stop following / home / equipment. Returns true when the id was one of those. */
@@ -362,6 +439,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         super.tick();
         if (this.level().isClientSide()) return;
         this.tickCompanion();
+        this.tickAllie();
         if (this.scene == null) {
             // Scenes are not saved, but riding is: after a reload the partner would stay mounted
             // on a character that walks around. Drop them, and clear any stale clip.
@@ -391,6 +469,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private void tickCompanion() {
         if (this.home == null) this.home = this.blockPosition();
         if (this.tickCount == 1) this.syncEquipment();
+        if (this.isDowned() && this.getHealth() >= this.getMaxHealth()) this.entityData.set(DOWNED, false);
         if (this.tickCount % 80 != 0 || this.getHealth() >= this.getMaxHealth()) return;
         if (!this.girlType.companion || !this.hasOwner()) {
             this.heal(1.0F);
@@ -404,7 +483,6 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             server.sendParticles(ParticleTypes.HEART, this.getX(), this.getY() + 1.0 + this.random.nextDouble(),
                     this.getZ(), (int)amount, 1.0, 1.0, 1.0, this.random.nextGaussian());
         }
-        if (this.isDowned() && this.getHealth() >= this.getMaxHealth()) this.entityData.set(DOWNED, false);
     }
 
     private void nextStage() {
@@ -422,11 +500,13 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     }
 
     private void endScene() {
+        GirlActions.Action ended = this.scene;
         this.scene = null;
         this.stripping = false;
         this.stage = 0;
         this.ejectPassengers();
         this.setAnimation("");
+        if (this.girlType == GirlType.ALLIE) this.allieSceneEnded(ended);
     }
 
     private void lockRotation() {
@@ -535,7 +615,11 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         AnimationController<GirlEntity> controller = new AnimationController<>("main", 4, test -> {
             String clipName = this.getAnimation();
             if (clipName.isEmpty()) {
-                clipName = test.isMoving() && index.has("walk") ? "walk" : index.has("idle") ? "idle" : "null";
+                if (this.girlType == GirlType.ALLIE) {
+                    clipName = this.entityData.get(SUMMON_FIRST) ? "summon_wait" : "summon_normal_wait";
+                } else {
+                    clipName = test.isMoving() && index.has("walk") ? "walk" : index.has("idle") ? "idle" : "null";
+                }
             } else if (this.observedSeq != this.getAnimationSeq()) {
                 this.observedSeq = this.getAnimationSeq();
                 test.controller().reset();

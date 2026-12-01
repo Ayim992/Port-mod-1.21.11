@@ -1,0 +1,227 @@
+package com.trolmastercard.sexmod.gametest;
+
+import com.trolmastercard.sexmod.GirlEntity;
+import com.trolmastercard.sexmod.GirlInventory;
+import com.trolmastercard.sexmod.GirlType;
+import com.trolmastercard.sexmod.Main;
+import com.trolmastercard.sexmod.item.AlliesLampItem;
+import com.trolmastercard.sexmod.registry.ModEffects;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.FunctionGameTestInstance;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.TestData;
+import net.minecraft.gametest.framework.TestEnvironmentDefinition;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.neoforged.neoforge.registries.RegisterEvent;
+
+/** Headless behaviour tests for the server-side logic; run with ./gradlew runGameTestServer. */
+@EventBusSubscriber(modid = Main.MODID)
+public final class SexmodGameTests {
+    private static final Identifier ARENA = Main.id("arena");
+    private static final Map<String, Consumer<GameTestHelper>> TESTS = new LinkedHashMap<>();
+
+    static {
+        TESTS.put("solo_scene_runs_and_ends", SexmodGameTests::soloScene);
+        TESTS.put("partner_scene_charges_price", SexmodGameTests::partnerPayment);
+        TESTS.put("partner_scene_runs_to_the_end", SexmodGameTests::partnerScene);
+        TESTS.put("horny_effect_makes_scenes_free", SexmodGameTests::hornyFree);
+        TESTS.put("companion_follows_owner", SexmodGameTests::companionFollows);
+        TESTS.put("companion_fights_hostiles", SexmodGameTests::companionFights);
+        TESTS.put("companion_goes_down_and_revives", SexmodGameTests::downedRevives);
+        TESTS.put("equipment_applies_and_validates", SexmodGameTests::equipment);
+        TESTS.put("companion_state_survives_save", SexmodGameTests::persistence);
+        TESTS.put("allie_lamp_flow", SexmodGameTests::allieFlow);
+    }
+
+    private SexmodGameTests() {}
+
+    @SubscribeEvent
+    public static void registerFunctions(RegisterEvent event) {
+        event.register(Registries.TEST_FUNCTION, helper -> TESTS.forEach((name, test) -> helper.register(Main.id(name), test)));
+    }
+
+    @SubscribeEvent
+    public static void registerTests(RegisterGameTestsEvent event) {
+        Holder<TestEnvironmentDefinition> environment = event.registerEnvironment(Main.id("default"), new TestEnvironmentDefinition.AllOf());
+        for (String name : TESTS.keySet()) {
+            event.registerTest(Main.id(name), new FunctionGameTestInstance(
+                    ResourceKey.create(Registries.TEST_FUNCTION, Main.id(name)),
+                    new TestData<>(environment, ARENA, 1500, 0, true)));
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+
+    private static GirlEntity spawn(GameTestHelper h, GirlType type, int x, int z) {
+        return h.spawn(Main.GIRLS.get(type).get(), new BlockPos(x, 1, z));
+    }
+
+    /** A survival-mode player (the vanilla mock player is always creative, which skips payment). */
+    private static ServerPlayer survivalPlayer(GameTestHelper h, GirlEntity near) {
+        ServerPlayer player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(h.getLevel(),
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "tester"));
+        player.getInventory().clearContent();
+        player.removeAllEffects();
+        player.setPos(near.getX() + 1.0, near.getY(), near.getZ());
+        return player;
+    }
+
+    /** A player that the level knows about (so owner lookups by UUID work). */
+    private static ServerPlayer levelPlayer(GameTestHelper h, GirlEntity near) {
+        ServerPlayer player = h.makeMockServerPlayerInLevel();
+        player.setPos(near.getX() + 1.0, near.getY(), near.getZ());
+        return player;
+    }
+
+    private static int clipTicks(GirlType type, String clip) {
+        var info = com.trolmastercard.sexmod.AnimationIndex.get(type).clip(clip);
+        return info == null ? -1 : Math.round(info.seconds() * 20.0F);
+    }
+
+    private static void soloScene(GameTestHelper h) {
+        GirlEntity girl = spawn(h, GirlType.JENNY, 8, 8);
+        ServerPlayer player = survivalPlayer(h, girl);
+        h.assertTrue(clipTicks(GirlType.JENNY, "wave") > 0, "the wave clip must exist in the converted animations");
+        girl.performAction(player, "wave");
+        h.assertTrue(girl.inScene(), "choosing 'wave' should start a scene");
+        h.succeedWhen(() -> h.assertTrue(!girl.inScene(), "the wave scene should end by itself"));
+    }
+
+    private static void partnerPayment(GameTestHelper h) {
+        GirlEntity girl = spawn(h, GirlType.JENNY, 8, 8);
+        ServerPlayer player = survivalPlayer(h, girl);
+        player.getInventory().add(new ItemStack(Items.EMERALD, 2));
+        girl.performAction(player, "blowjob");
+        h.assertTrue(!girl.inScene() && player.getInventory().countItem(Items.EMERALD) == 2, "2 emeralds are not enough for the 3 emerald price");
+        player.getInventory().add(new ItemStack(Items.EMERALD, 1));
+        girl.performAction(player, "blowjob");
+        h.assertTrue(girl.inScene(), "3 emeralds should start the scene");
+        h.assertTrue(player.getInventory().countItem(Items.EMERALD) == 0, "the 3 emerald price should be taken");
+        h.succeed();
+    }
+
+    private static void partnerScene(GameTestHelper h) {
+        GirlEntity girl = spawn(h, GirlType.JENNY, 8, 8);
+        ServerPlayer player = levelPlayer(h, girl);
+        girl.performAction(player, "blowjob");
+        h.assertTrue(girl.isVehicle(), "the partner should be riding the character");
+        h.succeedWhen(() -> {
+            girl.advanceByPlayer(player);
+            h.assertTrue(!girl.inScene() && !girl.isVehicle(), "scene should run to its end and release the partner");
+        });
+    }
+
+    private static void hornyFree(GameTestHelper h) {
+        GirlEntity girl = spawn(h, GirlType.JENNY, 8, 8);
+        ServerPlayer player = survivalPlayer(h, girl);
+        h.assertTrue(player.getInventory().countItem(Items.EMERALD) == 0, "player starts without payment");
+        girl.performAction(player, "blowjob");
+        h.assertTrue(!girl.inScene(), "without payment or potion the scene must be refused");
+        player.addEffect(new MobEffectInstance(ModEffects.HORNY, 200));
+        girl.performAction(player, "blowjob");
+        h.assertTrue(girl.inScene(), "with the horny effect the scene is free");
+        h.succeed();
+    }
+
+    private static void companionFollows(GameTestHelper h) {
+        GirlEntity girl = spawn(h, GirlType.JENNY, 2, 2);
+        ServerPlayer player = levelPlayer(h, girl);
+        girl.performAction(player, "follow");
+        h.assertTrue(girl.hasOwner(), "'follow' should bind the player as owner");
+        Vec3 far = h.absoluteVec(new Vec3(13.5, 1.0, 13.5));
+        player.setPos(far.x, far.y, far.z);
+        h.succeedWhen(() -> h.assertTrue(girl.distanceTo(player) < 6.0F, "the companion should walk to her owner"));
+    }
+
+    private static void companionFights(GameTestHelper h) {
+        GirlEntity girl = spawn(h, GirlType.JENNY, 3, 8);
+        ServerPlayer player = levelPlayer(h, girl);
+        girl.setOwner(player.getUUID());
+        Monster spider = h.spawnWithNoFreeWill(EntityType.SPIDER, new BlockPos(9, 1, 8));
+        float full = spider.getMaxHealth();
+        h.succeedWhen(() -> h.assertTrue(!spider.isAlive() || spider.getHealth() < full, "the companion should attack hostile mobs near her owner"));
+    }
+
+    private static void downedRevives(GameTestHelper h) {
+        GirlEntity girl = spawn(h, GirlType.ELLIE, 8, 8);
+        ServerPlayer player = levelPlayer(h, girl);
+        girl.setOwner(player.getUUID());
+        girl.hurtServer(h.getLevel(), h.getLevel().damageSources().generic(), 1000.0F);
+        h.assertTrue(girl.isAlive() && girl.isDowned() && girl.getHealth() == 1.0F, "a bound girl goes down instead of dying");
+        girl.heal(1000.0F);
+        h.succeedWhen(() -> h.assertTrue(!girl.isDowned(), "healing to full should get her up again"));
+    }
+
+    private static void equipment(GameTestHelper h) {
+        GirlEntity girl = spawn(h, GirlType.BIA, 8, 8);
+        girl.inventory().setItem(GirlInventory.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+        h.assertTrue(girl.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE), "chestplate slot should be worn");
+        h.assertTrue(girl.getMainHandItem().is(Items.IRON_SWORD), "default weapon is an iron sword");
+        h.assertTrue(!girl.inventory().accepts(GirlInventory.HEAD, new ItemStack(Items.DIAMOND_SWORD)), "a sword is not a helmet");
+        h.assertTrue(girl.inventory().accepts(GirlInventory.HEAD, new ItemStack(Items.IRON_HELMET)), "a helmet fits the head slot");
+        h.assertTrue(girl.inventory().accepts(GirlInventory.BOW, new ItemStack(Items.BOW)), "a bow fits the bow slot");
+        h.assertTrue(!girl.inventory().accepts(GirlInventory.BOW, new ItemStack(Items.STICK)), "a stick is not a bow");
+        h.succeedWhen(() -> h.assertTrue(girl.getArmorValue() >= 6, "iron chestplate should give armour, got " + girl.getArmorValue()));
+    }
+
+    private static void persistence(GameTestHelper h) {
+        GirlEntity girl = spawn(h, GirlType.LUNA, 8, 8);
+        ServerPlayer player = levelPlayer(h, girl);
+        girl.setOwner(player.getUUID());
+        girl.performAction(player, "sethome");
+        girl.inventory().setItem(GirlInventory.FEET, new ItemStack(Items.IRON_BOOTS));
+        TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, h.getLevel().registryAccess());
+        girl.saveWithoutId(out);
+        GirlEntity copy = Main.GIRLS.get(GirlType.LUNA).get().create(h.getLevel(), net.minecraft.world.entity.EntitySpawnReason.LOAD);
+        copy.load(TagValueInput.create(ProblemReporter.DISCARDING, h.getLevel().registryAccess(), out.buildResult()));
+        h.assertTrue(player.getUUID().equals(copy.getOwnerId()), "owner should survive saving");
+        h.assertTrue(copy.home() != null && copy.home().equals(girl.home()), "home should survive saving");
+        h.assertTrue(copy.inventory().getItem(GirlInventory.FEET).is(Items.IRON_BOOTS), "equipment should survive saving");
+        h.assertTrue(copy.getItemBySlot(EquipmentSlot.FEET).is(Items.IRON_BOOTS), "loaded equipment should be worn");
+        h.succeed();
+    }
+
+    private static void allieFlow(GameTestHelper h) {
+        ServerPlayer player = h.makeMockServerPlayerInLevel();
+        Vec3 spot = h.absoluteVec(new Vec3(8.5, 1.0, 8.5));
+        player.setPos(spot.x, spot.y, spot.z);
+        ItemStack lamp = new ItemStack(Main.ALLIES_LAMP.get());
+        ((AlliesLampItem)lamp.getItem()).finishUsingItem(lamp, h.getLevel(), player);
+        h.assertTrue(AlliesLampItem.uses(lamp) == 1, "rubbing the lamp counts one use");
+        AABB box = new AABB(player.blockPosition()).inflate(8.0);
+        GirlEntity allie = h.getLevel().getEntitiesOfClass(GirlEntity.class, box, g -> g.girlType() == GirlType.ALLIE).stream().findFirst().orElse(null);
+        h.assertTrue(allie != null, "Allie should appear");
+        h.assertTrue(allie.summonStage() == 1, "the summon intro starts first");
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(allie.summonStage() == 2, "after her intro Allie waits for a wish"))
+                .thenExecute(() -> allie.performAction(player, "rich"))
+                .thenWaitUntil(() -> h.assertTrue(allie.isRemoved(), "Allie vanishes after granting the wish"))
+                .thenExecute(() -> {
+                    int found = h.getLevel().getEntitiesOfClass(ItemEntity.class, box.inflate(4.0)).size();
+                    h.assertTrue(found >= 3, "the 'make me rich' wish drops diamond, emerald and gold, found " + found);
+                })
+                .thenSucceed();
+    }
+}

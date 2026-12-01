@@ -19,6 +19,19 @@ public final class AnimationIndex {
     public record Clip(String fullName, float seconds, boolean loops) {}
 
     private static final Map<GirlType, AnimationIndex> CACHE = new EnumMap<>(GirlType.class);
+
+    /**
+     * Clips the exporter flagged as looping but that the original code plays once
+     * (createAnimation(name, false, ...)): their scene stage ends when the clip does. Extracted from the
+     * original entity classes; "character|clip".
+     */
+    private static final java.util.Set<String> ONE_SHOT = java.util.Set.of(
+            "allie|bowcharge", "allie|deepthroat_cum", "allie|rich", "allie|rich_normal", "allie|summon_normal",
+            "bee|bowcharge", "bee|sex_cum",
+            "bia|anal_cum", "bia|anal_prepare", "bia|anal_wait", "bia|bowcharge", "bia|sitdown", "bia|talk_horny", "bia|throwpearl",
+            "ellie|bowcharge", "ellie|carry_intro", "ellie|cowgirlstart", "ellie|dash", "ellie|missionary_start", "ellie|sitdown", "ellie|throwpearl",
+            "jenny|blowjobcum", "jenny|bowcharge", "jenny|doggycum", "jenny|doggystart", "jenny|paizuri_cum", "jenny|paizuri_start", "jenny|throwpearl",
+            "luna|bowcharge", "luna|sitting_cum", "luna|touch_boobs_cum");
     private final Map<String, Clip> clips = new HashMap<>();
 
     private AnimationIndex(GirlType type) {
@@ -35,7 +48,7 @@ public final class AnimationIndex {
                 JsonElement loop = clip.get("loop");
                 boolean loops = loop != null && loop.isJsonPrimitive() && loop.getAsJsonPrimitive().isBoolean() && loop.getAsBoolean();
                 String shortName = entry.getKey().substring(entry.getKey().lastIndexOf('.') + 1).toLowerCase();
-                this.clips.putIfAbsent(shortName, new Clip(entry.getKey(), length, loops));
+                this.clips.putIfAbsent(shortName, new Clip(entry.getKey(), length, loops && !ONE_SHOT.contains(type.id + "|" + shortName)));
             }
         } catch (Exception exception) {
             Main.LOGGER.error("Could not read animation file {}", type.animationResource(), exception);

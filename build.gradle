@@ -19,6 +19,10 @@ neoForge {
     runs {
         client { client(); systemProperty 'neoforge.enabledGameTestNamespaces', mod_id }
         server { server(); programArgument '--nogui' }
+        data {
+            clientData()
+            programArguments.addAll '--mod', mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+        }
     }
     mods { "${mod_id}" { sourceSet sourceSets.main } }
 }
@@ -34,3 +38,5 @@ processResources {
     inputs.properties props
     filesMatching('META-INF/neoforge.mods.toml') { expand props }
 }
+
+sourceSets.main.resources { srcDir 'src/generated/resources' }

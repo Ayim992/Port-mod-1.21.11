@@ -40,6 +40,7 @@ public final class ClientSetup {
                 event.registerEntityRenderer(Main.GIRLS.get(type).get(), context -> new GirlRenderer<>(context, type));
             }
             event.registerEntityRenderer(Main.WILD_SLIME.get(), net.minecraft.client.renderer.entity.SlimeRenderer::new);
+            event.registerEntityRenderer(Main.ENERGY_BALL.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
             GirlEntity.openMenu = girl -> Minecraft.getInstance().setScreen(new ActionScreen(girl));
             GirlEntity.openWardrobe = girl -> Minecraft.getInstance().setScreen(new WardrobeScreen(girl));
             com.trolmastercard.sexmod.form.PlayerForms.openPicker = form -> Minecraft.getInstance().setScreen(new GirlPickerScreen(form));
@@ -60,6 +61,7 @@ public final class ClientSetup {
         public static void registerLayers(net.neoforged.neoforge.client.event.RegisterGuiLayersEvent event) {
             event.registerAboveAll(Main.id("horny_meter"), HornyMeter::render);
             event.registerAboveAll(Main.id("transition"), TransitionOverlay::render);
+            event.registerAboveAll(Main.id("galath_flight"), FlightHud::render);
         }
     }
 
@@ -83,7 +85,7 @@ public final class ClientSetup {
             Minecraft client = Minecraft.getInstance();
             HornyMeter.tick(client);
             TransitionOverlay.tick();
-            boolean inScene = client.player != null && client.player.getVehicle() instanceof GirlEntity;
+            boolean inScene = SceneState.localPlayerInScene();
             if (inScene && cameraBeforeScene == null) {
                 cameraBeforeScene = client.options.getCameraType();
                 client.options.setCameraType(CameraType.FIRST_PERSON);

@@ -43,6 +43,14 @@ public class Main {
     public static final DeferredHolder<Item, Item> GIRL_WAND = ITEMS.register("girl_wand", () -> new com.trolmastercard.sexmod.item.GirlWandItem(
             new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("girl_wand"))).stacksTo(1)));
 
+    public static final DeferredHolder<Item, Item> GALATH_COIN = ITEMS.register("galath_coin", () -> new com.trolmastercard.sexmod.item.GalathCoinItem(
+            new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("galath_coin"))).stacksTo(1).rarity(net.minecraft.world.item.Rarity.EPIC)));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<com.trolmastercard.sexmod.galath.EnergyBall>> ENERGY_BALL = ENTITY_TYPES.register("galath_energy_ball", () ->
+            EntityType.Builder.<com.trolmastercard.sexmod.galath.EnergyBall>of(com.trolmastercard.sexmod.galath.EnergyBall::new, MobCategory.MISC)
+                    .sized(0.5F, 0.5F).clientTrackingRange(8).updateInterval(1)
+                    .build(ResourceKey.create(Registries.ENTITY_TYPE, id("galath_energy_ball"))));
+
     public static final DeferredHolder<EntityType<?>, EntityType<WildSlime>> WILD_SLIME = ENTITY_TYPES.register("friendly_slime", () ->
             EntityType.Builder.<WildSlime>of(WildSlime::new, MobCategory.CREATURE).sized(0.52F, 0.52F).eyeHeight(0.325F).clientTrackingRange(10)
                     .build(ResourceKey.create(Registries.ENTITY_TYPE, id("friendly_slime"))));
@@ -99,7 +107,7 @@ public class Main {
     }
 
     private static void registerAttributes(EntityAttributeCreationEvent event) {
-        GIRLS.values().forEach(type -> event.put(type.get(), GirlEntity.createAttributes().build()));
+        GIRLS.forEach((girlType, holder) -> event.put(holder.get(), GirlEntity.createAttributes(girlType).build()));
         event.put(WILD_SLIME.get(), net.minecraft.world.entity.monster.Monster.createMonsterAttributes().build());
     }
 

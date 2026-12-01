@@ -37,7 +37,8 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
         }
         renderState.addGeckolibData(GirlGeoModel.ARMOR, tints);
         this.catalogType = girl.girlType();
-        if (girl.getFirstPassenger() instanceof AbstractClientPlayer partner) {
+        // A rider on Galath's back is a passenger in the ordinary sense (the vanilla player model draws him), not a scene partner.
+        if (girl.getFirstPassenger() instanceof AbstractClientPlayer partner && !girl.isFlightRide()) {
             renderState.addGeckolibData(PartnerSkinLayer.SKIN, partner.getSkin().body().texturePath());
             renderState.addGeckolibData(PartnerSkinLayer.SLIM, partner.getSkin().model() == PlayerModelType.SLIM);
             Minecraft client = Minecraft.getInstance();

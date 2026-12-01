@@ -22,6 +22,7 @@ public final class GirlActions {
     public static final String GO_HOME = "gohome";
     public static final String EQUIPMENT = "equipment";
     public static final String STORAGE = "storage";
+    public static final String RIDE = "ride";
 
     public record Action(String id, @Nullable Item cost, int count, boolean partner, boolean stripFirst, List<String> stages, GirlBeds.Rule bed) {
         public Action(String id, @Nullable Item cost, int count, boolean partner, boolean stripFirst, List<String> stages) {
@@ -65,9 +66,11 @@ public final class GirlActions {
         add(GirlType.SLIME, scene("doggy", null, 0, true, "doggystart", "doggyslow", "doggyfast", "doggycum"));
         add(GirlType.SLIME, scene("blowjob", null, 0, true, "blowjobsuck", "blowjobthrust", "blowjobcum"));
 
-        add(GirlType.GALATH, scene("bed", null, 0, false, "bed_slow", "bed_fast", "bed_cum"));
-        // Galath's "anal" (the original tamed menu name for the corrupt_* clips).
+        // Galath's tamed menu (the original's cowgirl / anal / ride); "bed" is the morning scene, also offered here.
+        add(GirlType.GALATH, scene("cowgirl", null, 0, false, "cowgirl_intro", "cowgirl0", "cowgirl1", "cowgirl2", "cowgirl_cum"));
         add(GirlType.GALATH, scene("anal", null, 0, false, "corrupt_intro", "corrupt_slow", "corrupt_hard", "corrupt_cum"));
+        add(GirlType.GALATH, scene("bed", null, 0, false, "bed_slow", "bed_fast", "bed_cum"));
+        add(GirlType.GALATH, new Action(RIDE, null, 0, false, false, List.of("controlled_flight")));
 
     }
 

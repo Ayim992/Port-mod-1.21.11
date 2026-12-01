@@ -5,14 +5,14 @@ import org.jspecify.annotations.Nullable;
 
 /** The characters carried over from the 1.12.2 mod, with their original asset paths. */
 public enum GirlType {
-    JENNY("jenny", "jenny/jennydressed", "jenny/jennynude", "jenny/jenny", "jenny/jenny", 0.49F, 1.95F, true, true, false),
-    ELLIE("ellie", "ellie/dressed", "ellie/nude", "ellie/ellie", "ellie/ellie", 0.49F, 1.95F, true, true, false),
-    BIA("bia", "bia/biadressed", "bia/bianude", "bia/bia", "bia/bia", 0.49F, 1.65F, true, true, false),
-    BEE("bee", "bee/bee", null, "bee/bee", "bee/bee", 0.49F, 1.5F, false, true, true),
-    ALLIE("allie", "allie/allie", null, "allie/allie", "allie/allie", 0.49F, 1.9F, false, false, false),
-    LUNA("luna", "cat/cat", null, "cat/cat", "cat/cat", 0.49F, 1.8F, true, true, false),
-    SLIME("slime", "slime/dressed", "slime/nude", "slime/slime", "slime/slime", 0.49F, 1.8F, false, false, false),
-    GALATH("galath", "galath/galath", null, "galath/galath", "galath/galath", 0.6F, 1.95F, false, false, false);
+    JENNY("jenny", "jenny/jennydressed", "jenny/jennynude", "jenny/jenny", "jenny/jenny", 0.49F, 1.95F, true, true, false, false),
+    ELLIE("ellie", "ellie/dressed", "ellie/nude", "ellie/ellie", "ellie/ellie", 0.49F, 1.95F, true, true, false, false),
+    BIA("bia", "bia/biadressed", "bia/bianude", "bia/bia", "bia/bia", 0.49F, 1.65F, true, true, false, false),
+    BEE("bee", "bee/bee", null, "bee/bee", "bee/bee", 0.49F, 1.5F, false, true, true, true),
+    ALLIE("allie", "allie/allie", null, "allie/allie", "allie/allie", 0.49F, 1.9F, false, false, false, false),
+    LUNA("luna", "cat/cat", null, "cat/cat", "cat/cat", 0.49F, 1.8F, true, true, false, false),
+    SLIME("slime", "slime/dressed", "slime/nude", "slime/slime", "slime/slime", 0.49F, 1.8F, false, false, false, false),
+    GALATH("galath", "galath/galath", null, "galath/galath", "galath/galath", 0.6F, 1.95F, false, true, false, true);
 
     public final String id;
     public final Identifier model;
@@ -27,8 +27,10 @@ public enum GirlType {
     public final boolean follower;
     /** Carries a chest for its owner (the bee). */
     public final boolean storage;
+    /** Hovers and flies (the bee and Galath). */
+    public final boolean flier;
 
-    GirlType(String id, String model, @Nullable String nudeModel, String animations, String texture, float width, float height, boolean companion, boolean follower, boolean storage) {
+    GirlType(String id, String model, @Nullable String nudeModel, String animations, String texture, float width, float height, boolean companion, boolean follower, boolean storage, boolean flier) {
         this.id = id;
         this.model = Main.id(model);
         this.nudeModel = nudeModel == null ? null : Main.id(nudeModel);
@@ -39,6 +41,7 @@ public enum GirlType {
         this.companion = companion;
         this.follower = follower;
         this.storage = storage;
+        this.flier = flier;
     }
 
     public boolean hasOutfit() {

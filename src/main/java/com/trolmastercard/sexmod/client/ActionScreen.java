@@ -24,12 +24,15 @@ public class ActionScreen extends Screen {
     public ActionScreen(GirlEntity girl) {
         super(Component.translatable("gui.sexmod.title", girl.getDisplayName()));
         this.girl = girl;
+        boolean realGalath = girl.isGalath() && !girl.isPlayerForm();
         for (GirlActions.Action action : GirlActions.forType(girl.girlType())) {
+            // Galath: the ground scenes only when she is standing; in the air only the ride.
+            if (realGalath && !girl.galathBrain().grounded() && !GirlActions.RIDE.equals(action.id())) continue;
             Component name = Component.translatable(action.translationKey());
             this.options.add(new Option(action.id(), action.cost() == null ? name
                     : Component.translatable("gui.sexmod.cost", name, action.count(), new ItemStack(action.cost()).getHoverName())));
         }
-        if (girl.girlType().follower && !girl.isPlayerForm()) {
+        if (girl.girlType().follower && !girl.isPlayerForm() && !girl.isGalath()) {
             var me = net.minecraft.client.Minecraft.getInstance().player;
             boolean mine = me != null && me.getUUID().equals(girl.getOwnerId());
             if (!girl.hasOwner()) {

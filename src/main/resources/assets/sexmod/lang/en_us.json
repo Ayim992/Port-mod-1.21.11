@@ -215,5 +215,19 @@
  "sexmod.whopa": "whopa",
  "entity.sexmod.friendly_slime": "Friendly slime",
  "msg.sexmod.npc_request": "%s would like to: %s",
- "msg.sexmod.advance_declined": "%s backs off."
+ "msg.sexmod.advance_declined": "%s backs off.",
+ "action.sexmod.ride": "Ride (fly)",
+ "item.sexmod.galath_coin": "Galath coin",
+ "item.sexmod.galath_coin.desc": "A coin bound to a defeated succubus. Hold use to summon her; use it on her to send her back.",
+ "item.sexmod.galath_coin.unbound": "It is cold. No soul is bound to it.",
+ "entity.sexmod.galath_energy_ball": "Energy ball",
+ "msg.sexmod.galath_yields": "Galath is paralyzed and yields to you.",
+ "msg.sexmod.galath_yields_hint": "(Walk to her and right click her to accept her surrender)",
+ "msg.sexmod.galath_coin_given": "Galath gives you her coin. Using it summons her, offering services on demand. Using it on her, or going too far, returns her to the coin.",
+ "msg.sexmod.coin_cold": "The coin is cold. There is no soul in it.",
+ "msg.sexmod.coin_not_yours": "This coin is bound to someone else.",
+ "msg.sexmod.galath_here": "Galath is already with you.",
+ "msg.sexmod.galath_bed_space": "For Galath to wake you up, there must be free space beside your bed (two blocks of air).",
+ "msg.sexmod.galath_morning": "Galath is waiting beside your bed.",
+ "gui.sexmod.boost": "Boost"
 }

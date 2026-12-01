@@ -147,6 +147,10 @@ public final class ClientTestDriver {
             buildHudSteps();
             return;
         }
+        if ("galath".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildGalathSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -260,6 +264,157 @@ public final class ClientTestDriver {
             STEPS.add(new Step(100, "place " + house.label(), mc -> command(mc, String.format(house.command(), house.x(), house.z()))));
             STEPS.add(new Step(10, "shot " + house.label(), mc -> shot(mc, String.format("%d_%s_house", n, house.label()))));
         }
+        STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
+
+
+    /** Turns the local player's camera towards Galath's chest (the client owns the camera, so no command is needed). */
+    private static void faceGalath(Minecraft mc) {
+        GirlEntity galath = find(mc, GirlType.GALATH);
+        if (galath == null) return;
+        var eye = mc.player.getEyePosition();
+        var target = galath.position().add(0.0, galath.getBbHeight() * 0.6, 0.0);
+        double dx = target.x - eye.x;
+        double dy = target.y - eye.y;
+        double dz = target.z - eye.z;
+        double flat = Math.sqrt(dx * dx + dz * dz);
+        mc.player.setYRot((float)(Math.toDegrees(Math.atan2(dz, dx)) - 90.0));
+        mc.player.setXRot((float)-Math.toDegrees(Math.atan2(dy, flat)));
+    }
+
+    private static void standBeside(Minecraft mc, double distance) {
+        GirlEntity galath = find(mc, GirlType.GALATH);
+        if (galath != null) command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %.2f %.2f", galath.getX(), galath.getY(), galath.getZ() + distance));
+    }
+
+    private static void buildGalathSteps() {
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "gamerule send_command_feedback false");
+            command(mc, "time set noon");
+            command(mc, "weather clear");
+            command(mc, "tp @s 0 -60 6 180 5");
+            command(mc, "effect give @s minecraft:resistance 3000 5 true");
+            command(mc, "effect give @s minecraft:regeneration 3000 5 true");
+        }));
+        STEPS.add(new Step(3, "summon wild galath", mc -> command(mc, "summon sexmod:galath 0 -60 -9 {Rotation:[0f,0f]}")));
+        STEPS.add(new Step(40, "wild idle", mc -> shot(mc, "g00_wild_idle")));
+        STEPS.add(new Step(5, "behind her", mc -> command(mc, "tp @s 0 -60 -13 0 0")));
+        STEPS.add(new Step(30, "wild back", mc -> shot(mc, "g00b_wild_back")));
+        STEPS.add(new Step(5, "side", mc -> command(mc, "tp @s 7 -60 -9 90 0")));
+        STEPS.add(new Step(30, "wild side", mc -> shot(mc, "g00c_wild_side")));
+        STEPS.add(new Step(5, "back to the start", mc -> command(mc, "tp @s 0 -60 6 180 5")));
+        STEPS.add(new Step(5, "survival", mc -> command(mc, "gamemode survival")));
+        for (int i = 1; i <= 16; i++) {
+            final int n = i;
+            STEPS.add(new Step(5, "face", ClientTestDriver::faceGalath));
+            STEPS.add(new Step(14, "fight " + i, mc -> {
+                GirlEntity galath = find(mc, GirlType.GALATH);
+                System.out.println("[clienttest] fight " + n + " clip=" + (galath == null ? "?" : galath.actionClip()) + " hp=" + (galath == null ? "?" : galath.getHealth()));
+                shot(mc, String.format("g%02d_fight", 1 + n));
+            }));
+        }
+        STEPS.add(new Step(5, "knock out", mc -> command(mc, "damage @e[type=sexmod:galath,limit=1] 1000 minecraft:player_attack by @s")));
+        STEPS.add(new Step(10, "face", ClientTestDriver::faceGalath));
+        STEPS.add(new Step(10, "knockout air", mc -> shot(mc, "g20_knockout_air")));
+        STEPS.add(new Step(50, "knocked out", mc -> {
+            GirlEntity galath = find(mc, GirlType.GALATH);
+            System.out.println("[clienttest] knocked: paralyzed=" + (galath != null && galath.isParalyzed()) + " clip=" + (galath == null ? "?" : galath.actionClip()));
+            standBeside(mc, 2.2);
+        }));
+        STEPS.add(new Step(5, "face", ClientTestDriver::faceGalath));
+        STEPS.add(new Step(10, "shot knocked out", mc -> shot(mc, "g21_knocked_out_ground")));
+        STEPS.add(new Step(5, "surrender", mc -> {
+            GirlEntity galath = find(mc, GirlType.GALATH);
+            if (galath != null) System.out.println("[clienttest] interact -> " + mc.gameMode.interact(mc.player, galath, net.minecraft.world.InteractionHand.MAIN_HAND));
+        }));
+        STEPS.add(new Step(5, "face", ClientTestDriver::faceGalath));
+        STEPS.add(new Step(60, "give coin a", mc -> shot(mc, "g22_give_coin_a")));
+        STEPS.add(new Step(5, "face", ClientTestDriver::faceGalath));
+        STEPS.add(new Step(90, "give coin b", mc -> shot(mc, "g23_give_coin_b")));
+        STEPS.add(new Step(90, "after the scene", mc -> {
+            GirlEntity galath = find(mc, GirlType.GALATH);
+            boolean coin = false;
+            for (int slot = 0; slot < mc.player.getInventory().getContainerSize(); slot++) {
+                if (mc.player.getInventory().getItem(slot).is(Main.GALATH_COIN.get())) coin = true;
+            }
+            System.out.println("[clienttest] tamed: owner=" + (galath == null ? "?" : galath.getOwnerId()) + " me=" + mc.player.getUUID() + " coin=" + coin);
+            faceGalath(mc);
+            shot(mc, "g24_tamed_idle");
+        }));
+        STEPS.add(new Step(10, "menu", mc -> {
+            GirlEntity galath = find(mc, GirlType.GALATH);
+            if (galath != null) mc.setScreen(new ActionScreen(galath));
+        }));
+        STEPS.add(new Step(10, "shot menu", mc -> shot(mc, "g25_menu")));
+        STEPS.add(new Step(5, "close", mc -> mc.setScreen(null)));
+        STEPS.add(new Step(5, "cowgirl", mc -> {
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+            act(mc, GirlType.GALATH, "cowgirl");
+        }));
+        STEPS.add(new Step(60, "cowgirl first", mc -> shot(mc, "g26_cowgirl_first_person")));
+        STEPS.add(new Step(5, "third", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT)));
+        STEPS.add(new Step(30, "cowgirl third", mc -> shot(mc, "g27_cowgirl_third_person")));
+        STEPS.add(new Step(5, "stop", mc -> {
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+            mc.options.keyShift.setDown(true);
+        }));
+        STEPS.add(new Step(10, "release sneak", mc -> mc.options.keyShift.setDown(false)));
+        STEPS.add(new Step(40, "settle", mc -> {}));
+        STEPS.add(new Step(5, "anal", mc -> standBeside(mc, 1.6)));
+        STEPS.add(new Step(10, "anal go", mc -> act(mc, GirlType.GALATH, "anal")));
+        STEPS.add(new Step(60, "anal first", mc -> shot(mc, "g28_anal_first_person")));
+        STEPS.add(new Step(5, "stop", mc -> mc.options.keyShift.setDown(true)));
+        STEPS.add(new Step(10, "release sneak", mc -> mc.options.keyShift.setDown(false)));
+        STEPS.add(new Step(40, "settle", mc -> {}));
+        STEPS.add(new Step(5, "ride", mc -> {
+            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            act(mc, GirlType.GALATH, "ride");
+        }));
+        STEPS.add(new Step(30, "ride shot", mc -> {
+            System.out.println("[clienttest] riding=" + (mc.player.getVehicle() instanceof GirlEntity g && g.isFlightRide()));
+            shot(mc, "g29_ride_hover");
+        }));
+        STEPS.add(new Step(5, "front view", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT)));
+        STEPS.add(new Step(20, "ride front shot", mc -> shot(mc, "g29b_ride_front")));
+        STEPS.add(new Step(5, "back view", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK)));
+        STEPS.add(new Step(5, "forward", mc -> mc.options.keyUp.setDown(true)));
+        STEPS.add(new Step(40, "ride fly", mc -> shot(mc, "g30_ride_flying")));
+        STEPS.add(new Step(5, "boost", mc -> mc.options.keyJump.setDown(true)));
+        STEPS.add(new Step(2, "boost release", mc -> mc.options.keyJump.setDown(false)));
+        STEPS.add(new Step(30, "boost shot", mc -> shot(mc, "g31_ride_boost")));
+        STEPS.add(new Step(5, "first person hud", mc -> mc.options.setCameraType(CameraType.FIRST_PERSON)));
+        STEPS.add(new Step(30, "hud shot", mc -> shot(mc, "g32_ride_first_person_hud")));
+        STEPS.add(new Step(5, "stop flying", mc -> {
+            mc.options.keyUp.setDown(false);
+            mc.options.keyShift.setDown(true);
+        }));
+        STEPS.add(new Step(10, "release sneak", mc -> mc.options.keyShift.setDown(false)));
+        STEPS.add(new Step(40, "after ride", mc -> {
+            GirlEntity galath = find(mc, GirlType.GALATH);
+            System.out.println("[clienttest] after ride: ride=" + (galath != null && galath.isFlightRide()));
+            if (galath != null) command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %.2f %.2f", galath.getX(), -60.0, galath.getZ() + 5.0));
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+        }));
+        STEPS.add(new Step(5, "face", ClientTestDriver::faceGalath));
+        STEPS.add(new Step(30, "tamed flying", mc -> shot(mc, "g33_tamed_idle_flying")));
+        // coin: use it on her to send her back, then call her again
+        STEPS.add(new Step(5, "select coin", mc -> {
+            for (int slot = 0; slot < 9; slot++) {
+                if (mc.player.getInventory().getItem(slot).is(Main.GALATH_COIN.get())) mc.player.getInventory().setSelectedSlot(slot);
+            }
+        }));
+        STEPS.add(new Step(10, "recall", mc -> {
+            GirlEntity galath = find(mc, GirlType.GALATH);
+            if (galath != null) System.out.println("[clienttest] recall -> " + mc.gameMode.interact(mc.player, galath, net.minecraft.world.InteractionHand.MAIN_HAND));
+        }));
+        STEPS.add(new Step(5, "face", ClientTestDriver::faceGalath));
+        STEPS.add(new Step(60, "desummon shot", mc -> shot(mc, "g34_desummon")));
+        STEPS.add(new Step(120, "gone?", mc -> System.out.println("[clienttest] galath after recall: " + find(mc, GirlType.GALATH))));
+        STEPS.add(new Step(100, "call her", mc -> mc.options.keyUse.setDown(true)));
+        STEPS.add(new Step(10, "release", mc -> mc.options.keyUse.setDown(false)));
+        STEPS.add(new Step(5, "face", ClientTestDriver::faceGalath));
+        STEPS.add(new Step(25, "summon shot", mc -> shot(mc, "g35_summon")));
+        STEPS.add(new Step(40, "summoned?", mc -> System.out.println("[clienttest] galath after call: " + find(mc, GirlType.GALATH))));
         STEPS.add(new Step(5, "quit", mc -> mc.stop()));
     }
 

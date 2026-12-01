@@ -71,6 +71,17 @@ public final class SexmodGameTests {
         TESTS.put("player_form_proxy_follows_and_reverts", SexmodGameTests::formFollows);
         TESTS.put("player_form_scene_request_flow", SexmodGameTests::formRequest);
         TESTS.put("player_form_request_can_be_declined", SexmodGameTests::formDecline);
+        TESTS.put("galath_wild_fight_knockout_and_surrender", SexmodGameTests::galathFightAndSurrender);
+        TESTS.put("galath_energy_ball_reflects_into_knockout", SexmodGameTests::galathBallReflect);
+        TESTS.put("galath_guards_rise_and_vanish", SexmodGameTests::galathGuards);
+        TESTS.put("galath_coin_summons_and_recalls", SexmodGameTests::galathCoin);
+        TESTS.put("galath_master_scenes_and_flight_ride", SexmodGameTests::galathMasterAndRide);
+        TESTS.put("galath_obeys_only_her_master", SexmodGameTests::galathAuthority);
+        TESTS.put("galath_fights_for_her_master", SexmodGameTests::galathFightsForMaster);
+        TESTS.put("galath_leaves_when_master_is_gone", SexmodGameTests::galathMasterGone);
+        TESTS.put("galath_morning_prompt_and_decline", SexmodGameTests::galathMorning);
+        TESTS.put("galath_replaces_some_natural_spawns", SexmodGameTests::galathSpawns);
+        TESTS.put("galath_knockout_survives_save", SexmodGameTests::galathSave);
     }
 
     private SexmodGameTests() {}
@@ -404,11 +415,15 @@ public final class SexmodGameTests {
 
     private static void menus(GameTestHelper h) {
         var galath = com.trolmastercard.sexmod.GirlActions.forType(GirlType.GALATH).stream().map(a -> a.id()).toList();
-        h.assertTrue(galath.equals(java.util.List.of("bed", "anal")), "Galath offers only the bed and anal scenes, got " + galath);
+        h.assertTrue(galath.equals(java.util.List.of("cowgirl", "anal", "bed", "ride")), "Galath's menu is cowgirl, anal, bed and ride, got " + galath);
+        var cowgirl = com.trolmastercard.sexmod.GirlActions.find(GirlType.GALATH, "cowgirl");
+        h.assertTrue(cowgirl != null && cowgirl.stages().equals(java.util.List.of("cowgirl_intro", "cowgirl0", "cowgirl1", "cowgirl2", "cowgirl_cum")), "her cowgirl chain uses the restored clips");
+        var galathClips = com.trolmastercard.sexmod.AnimationIndex.get(GirlType.GALATH);
+        h.assertTrue(!galathClips.has("rape_prepare") && !galathClips.has("rape_charge"), "the pounce clips stay out of the port");
         var bia = com.trolmastercard.sexmod.GirlActions.forType(GirlType.BIA).stream().map(a -> a.id()).toList();
         h.assertTrue(bia.contains("talk") && bia.contains("anal"), "Bia can talk, got " + bia);
         for (GirlType type : GirlType.values()) {
-            h.assertTrue(!com.trolmastercard.sexmod.GirlActions.forType(type).isEmpty() || type == GirlType.GALATH, type + " should have scenes");
+            h.assertTrue(!com.trolmastercard.sexmod.GirlActions.forType(type).isEmpty(), type + " should have scenes");
         }
         h.succeed();
     }
@@ -501,5 +516,287 @@ public final class SexmodGameTests {
                     h.assertTrue(found >= 3, "the 'make me rich' wish drops diamond, emerald and gold, found " + found);
                 })
                 .thenSucceed();
+    }
+
+    // --- Galath ----------------------------------------------------------------------------------
+
+    /** A survival-mode player the level knows about; invulnerable so a fight cannot end the test. */
+    private static ServerPlayer survivalLevelPlayer(GameTestHelper h, GirlEntity near) {
+        ServerPlayer player = levelPlayer(h, near);
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setInvulnerable(true);
+        return player;
+    }
+
+    private static com.trolmastercard.sexmod.registry.ModComponents.GalathSoul soulOf(ServerPlayer player) {
+        for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+            ItemStack stack = player.getInventory().getItem(slot);
+            if (stack.is(Main.GALATH_COIN.get())) return com.trolmastercard.sexmod.item.GalathCoinItem.soul(stack);
+        }
+        return null;
+    }
+
+    private static GirlEntity tamedGalath(GameTestHelper h, ServerPlayer owner, int x, int z) {
+        GirlEntity galath = spawn(h, GirlType.GALATH, x, z);
+        galath.setOwner(owner.getUUID());
+        return galath;
+    }
+
+    private static void galathFightAndSurrender(GameTestHelper h) {
+        GirlEntity galath = spawn(h, GirlType.GALATH, 8, 8);
+        ServerPlayer player = survivalLevelPlayer(h, galath);
+        var level = h.getLevel();
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(galath.galathBrain().state() != com.trolmastercard.sexmod.galath.GalathBrain.State.IDLE
+                        && galath.galathBrain().bossBarVisible(), "a wild Galath engages a survival player in range and shows her boss bar"))
+                .thenExecute(() -> {
+                    float before = galath.getHealth();
+                    galath.hurtServer(level, level.damageSources().playerAttack(player), 10.0F);
+                    h.assertTrue(galath.getHealth() < before, "players can hurt a wild Galath");
+                    galath.hurtServer(level, level.damageSources().playerAttack(player), 1000.0F);
+                    h.assertTrue(!galath.isRemoved() && galath.isParalyzed() && galath.getHealth() == 1.0F, "running out of health knocks her out instead of killing her");
+                    h.assertTrue(!galath.hurtServer(level, level.damageSources().playerAttack(player), 5.0F), "she cannot be hurt while knocked out");
+                    h.assertTrue(!galath.galathBrain().bossBarVisible(), "the boss bar goes away once she yields");
+                })
+                .thenWaitUntil(() -> h.assertTrue(galath.galathBrain().canSurrender(), "she lands and waits on the ground"))
+                .thenExecute(() -> {
+                    galath.galathBrain().surrender(player);
+                    h.assertTrue(galath.inScene() && !galath.hasOwner(), "accepting plays the coin scene first");
+                })
+                .thenWaitUntil(() -> h.assertTrue(galath.hasOwner() && !galath.isParalyzed() && !galath.inScene(), "after the scene she is his"))
+                .thenExecute(() -> {
+                    h.assertTrue(player.getUUID().equals(galath.getOwnerId()), "the victor is her master");
+                    var soul = soulOf(player);
+                    h.assertTrue(soul != null && soul.owner().equals(player.getUUID()), "he is handed a coin bound to his soul");
+                    h.assertTrue(galath.getHealth() == galath.getMaxHealth(), "she is restored");
+                })
+                .thenSucceed();
+    }
+
+    private static void galathBallReflect(GameTestHelper h) {
+        GirlEntity galath = spawn(h, GirlType.GALATH, 8, 8);
+        ServerPlayer player = survivalLevelPlayer(h, galath);
+        player.setPos(galath.getX() + 6.0, galath.getY(), galath.getZ());
+        var level = h.getLevel();
+        var ball = Main.ENERGY_BALL.get().create(level, net.minecraft.world.entity.EntitySpawnReason.MOB_SUMMONED);
+        ball.setPos(galath.getX() + 3.0, galath.getY() + 1.0, galath.getZ());
+        ball.launch(galath, new Vec3(0.4, 0.0, 0.0));
+        level.addFreshEntity(ball);
+        h.assertTrue(!galath.isParalyzed(), "her own ball does not hurt her unless it is sent back");
+        h.assertTrue(ball.hurtServer(level, level.damageSources().playerAttack(player), 1.0F), "a player's hit turns the ball around");
+        h.succeedWhen(() -> {
+            h.assertTrue(galath.isParalyzed(), "the returned ball knocks Galath out");
+            h.assertTrue(ball.isRemoved(), "the ball is spent");
+        });
+    }
+
+    private static void galathGuards(GameTestHelper h) {
+        GirlEntity galath = spawn(h, GirlType.GALATH, 8, 8);
+        ServerPlayer player = survivalLevelPlayer(h, galath);
+        var brain = galath.galathBrain();
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(brain.state() != com.trolmastercard.sexmod.galath.GalathBrain.State.IDLE, "she has a target"))
+                .thenExecute(() -> {
+                    Vec3 near = player.position();
+                    h.assertTrue(brain.spawnGuardNear(near) && brain.spawnGuardNear(near.add(1.0, 0.0, 0.0)), "an energy ball that lands near the target raises guards");
+                    h.assertTrue(!brain.spawnGuardNear(near.add(2.0, 0.0, 0.0)), "at most two guards stand at once");
+                    int skeletons = h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.monster.skeleton.WitherSkeleton.class, new AABB(h.absolutePos(new BlockPos(0, 0, 0))).inflate(64.0)).size();
+                    h.assertTrue(skeletons == 2 && brain.guardCount() == 2, "two wither skeleton guards stand, got " + skeletons);
+                    galath.hurtServer(h.getLevel(), h.getLevel().damageSources().playerAttack(player), 1000.0F);
+                    h.assertTrue(brain.guardCount() == 0, "the guards are dismissed when she is knocked out");
+                })
+                .thenWaitUntil(() -> h.assertTrue(h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.monster.skeleton.WitherSkeleton.class,
+                        new AABB(h.absolutePos(new BlockPos(0, 0, 0))).inflate(64.0)).isEmpty(), "no guard is left standing"))
+                .thenSucceed();
+    }
+
+    private static void galathCoin(GameTestHelper h) {
+        ServerPlayer player = levelPlayer(h, spawn(h, GirlType.JENNY, 2, 2));
+        ItemStack coin = new ItemStack(Main.GALATH_COIN.get());
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, coin);
+        var item = (com.trolmastercard.sexmod.item.GalathCoinItem) coin.getItem();
+        h.assertTrue(item.use(h.getLevel(), player, net.minecraft.world.InteractionHand.MAIN_HAND) == net.minecraft.world.InteractionResult.FAIL, "an unbound coin does nothing");
+        com.trolmastercard.sexmod.item.GalathCoinItem.bind(coin, player.getUUID(), 60.0F);
+        item.finishUsingItem(coin, h.getLevel(), player);
+        GirlEntity galath = com.trolmastercard.sexmod.item.GalathCoinItem.summoned(h.getLevel(), player.getUUID());
+        h.assertTrue(galath != null && galath.girlType() == GirlType.GALATH, "using the coin calls her");
+        h.assertTrue(player.getUUID().equals(galath.getOwnerId()) && galath.inScene(), "she arrives as his, playing her summon clip");
+        h.assertTrue(galath.getHealth() == 60.0F, "she comes back with the health she left with");
+        h.assertTrue(item.use(h.getLevel(), player, net.minecraft.world.InteractionHand.MAIN_HAND) == net.minecraft.world.InteractionResult.FAIL, "the coin will not call a second one");
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(!galath.inScene(), "the summon clip ends"))
+                .thenExecute(() -> {
+                    galath.setHealth(45.0F);
+                    h.assertTrue(item.interactLivingEntity(coin, player, galath, net.minecraft.world.InteractionHand.MAIN_HAND) == net.minecraft.world.InteractionResult.SUCCESS, "using the coin on her sends her back");
+                    h.assertTrue(galath.galathBrain().state() == com.trolmastercard.sexmod.galath.GalathBrain.State.DESUMMON, "she plays her de-summon clip");
+                })
+                .thenWaitUntil(() -> h.assertTrue(galath.isRemoved(), "she goes back into the coin"))
+                .thenExecute(() -> {
+                    var soul = com.trolmastercard.sexmod.item.GalathCoinItem.soul(coin);
+                    h.assertTrue(soul != null && soul.health() >= 45.0F && soul.health() < 50.0F, "the coin keeps her health (she regenerates a little while leaving)");
+                    h.assertTrue(com.trolmastercard.sexmod.item.GalathCoinItem.summoned(h.getLevel(), player.getUUID()) == null, "nobody is summoned any more");
+                })
+                .thenSucceed();
+    }
+
+    private static void galathMasterAndRide(GameTestHelper h) {
+        ServerPlayer player = levelPlayer(h, spawn(h, GirlType.JENNY, 2, 2));
+        player.setPos(h.absoluteVec(new Vec3(8.5, 1.0, 9.5)));
+        GirlEntity galath = tamedGalath(h, player, 8, 8);
+        galath.setPos(h.absoluteVec(new Vec3(8.5, 4.0, 8.5)));
+        h.assertTrue(!galath.galathBrain().grounded(), "she hovers above the floor");
+        galath.performAction(player, "cowgirl");
+        h.assertTrue(galath.inScene() && galath.isVehicle() && galath.galathBrain().grounded(), "a ground scene lands her first and takes the partner");
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    galath.advanceByPlayer(player);
+                    h.assertTrue(!galath.inScene() && !galath.isVehicle(), "the cowgirl scene runs to its end and frees the partner");
+                })
+                .thenExecute(() -> {
+                    galath.performAction(player, "ride");
+                    h.assertTrue(galath.isFlightRide() && player.getVehicle() == galath, "ride puts him on her back");
+                    h.assertTrue(galath.boostCharges() == 3, "he starts with three boost charges");
+                    player.setYRot(0.0F);
+                    player.setXRot(0.0F);
+                    player.setLastClientInput(new net.minecraft.world.entity.player.Input(true, false, false, false, false, false, false));
+                })
+                .thenExecute(() -> {})
+                .thenWaitUntil(() -> {
+                    h.assertTrue(galath.position().distanceToSqr(h.absoluteVec(new Vec3(8.5, 3.0, 8.5))) > 25.0, "she carries him where he looks");
+                    h.assertTrue(player.getVehicle() == galath, "he stays on her back");
+                })
+                .thenExecute(() -> {
+                    player.setLastClientInput(new net.minecraft.world.entity.player.Input(true, false, false, false, true, false, false));
+                })
+                .thenWaitUntil(() -> h.assertTrue(galath.boostCharges() == 2 && galath.actionClip().equals("boost"), "jump spends a boost charge and plays the boost clip"))
+                .thenExecute(() -> {
+                    player.setLastClientInput(net.minecraft.world.entity.player.Input.EMPTY);
+                    player.stopRiding();
+                    h.assertTrue(!galath.isFlightRide() && galath.actionClip().isEmpty(), "dismounting ends the ride");
+                })
+                .thenSucceed();
+    }
+
+    private static void galathAuthority(GameTestHelper h) {
+        ServerPlayer master = levelPlayer(h, spawn(h, GirlType.JENNY, 2, 2));
+        ServerPlayer stranger = levelPlayer(h, spawn(h, GirlType.JENNY, 3, 3));
+        GirlEntity tame = tamedGalath(h, master, 8, 8);
+        tame.performAction(stranger, "cowgirl");
+        h.assertTrue(!tame.inScene(), "a stranger cannot start her scenes");
+        tame.performAction(stranger, GirlActions_FOLLOW());
+        h.assertTrue(master.getUUID().equals(tame.getOwnerId()), "nobody else can take her");
+        tame.performAction(master, "unfollow");
+        h.assertTrue(master.getUUID().equals(tame.getOwnerId()), "she has no follow or unfollow, so her master cannot lose her that way either");
+        GirlEntity wild = spawn(h, GirlType.GALATH, 12, 12);
+        wild.performAction(stranger, GirlActions_FOLLOW());
+        wild.performAction(stranger, "cowgirl");
+        h.assertTrue(!wild.hasOwner() && !wild.inScene(), "a wild Galath cannot be taken or used from the menu");
+        h.assertTrue(wild.interact(stranger, net.minecraft.world.InteractionHand.MAIN_HAND) != null && !wild.hasOwner(), "right-clicking a wild, standing Galath tames nothing");
+        h.succeed();
+    }
+
+    private static String GirlActions_FOLLOW() {
+        return com.trolmastercard.sexmod.GirlActions.FOLLOW;
+    }
+
+    private static void galathFightsForMaster(GameTestHelper h) {
+        ServerPlayer master = levelPlayer(h, spawn(h, GirlType.JENNY, 2, 2));
+        master.setPos(h.absoluteVec(new Vec3(8.5, 1.0, 10.5)));
+        GirlEntity galath = tamedGalath(h, master, 8, 8);
+        var zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(8, 1, 12));
+        zombie.setNoAi(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET)); // no sun burning
+        h.succeedWhen(() -> h.assertTrue(!zombie.isAlive() || zombie.getHealth() < zombie.getMaxHealth(), "a tamed Galath attacks hostile mobs near her master"));
+        h.assertTrue(master.getHealth() > 0.0F && galath.hasOwner(), "she stays his");
+    }
+
+    private static void galathMasterGone(GameTestHelper h) {
+        GirlEntity galath = spawn(h, GirlType.GALATH, 8, 8);
+        galath.setOwner(java.util.UUID.randomUUID()); // a master that is not in this world
+        h.succeedWhen(() -> h.assertTrue(galath.isRemoved(), "without her master around she goes back into her coin"));
+    }
+
+    private static void galathMorning(GameTestHelper h) {
+        ServerPlayer player = levelPlayer(h, spawn(h, GirlType.JENNY, 2, 2));
+        player.setPos(h.absoluteVec(new Vec3(8.5, 1.0, 8.5)));
+        var level = h.getLevel();
+        h.assertTrue(level.isBrightOutside() || true, "daylight is irrelevant to this check");
+        // no coin: nothing happens
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.player.PlayerWakeUpEvent(player, false, false));
+        h.assertTrue(com.trolmastercard.sexmod.item.GalathCoinItem.summoned(level, player.getUUID()) == null, "without her coin nobody waits at the bed");
+        ItemStack coin = new ItemStack(Main.GALATH_COIN.get());
+        com.trolmastercard.sexmod.item.GalathCoinItem.bind(coin, player.getUUID(), 100.0F);
+        player.getInventory().add(coin);
+        level.setDayTime(1000L);
+        level.updateSkyBrightness();
+        h.assertTrue(level.isBrightOutside(), "it is day for this test");
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.player.PlayerWakeUpEvent(player, false, false));
+        GirlEntity galath = com.trolmastercard.sexmod.item.GalathCoinItem.summoned(level, player.getUUID());
+        h.assertTrue(galath != null && !galath.inScene(), "with her coin she waits beside the bed and does nothing yet");
+        h.assertTrue(com.trolmastercard.sexmod.NpcRequests.hasPending(player) && "bed".equals(com.trolmastercard.sexmod.NpcRequests.pendingAction(player)), "she asks first");
+        h.assertTrue(com.trolmastercard.sexmod.NpcRequests.decline(player), "he says no");
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(galath.isRemoved(), "declined, she goes back into her coin"))
+                .thenExecute(() -> {
+                    net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.player.PlayerWakeUpEvent(player, false, false));
+                    h.assertTrue(com.trolmastercard.sexmod.NpcRequests.accept(player), "this time he accepts");
+                    GirlEntity again = com.trolmastercard.sexmod.item.GalathCoinItem.summoned(level, player.getUUID());
+                    h.assertTrue(again != null && again.inScene() && again.isVehicle(), "the bed scene starts with him in it");
+                })
+                .thenSucceed();
+    }
+
+    private static void galathSpawns(GameTestHelper h) {
+        // The nether is far from every other test's wild Galath, which would otherwise count as "one already nearby".
+        var nether = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        h.assertTrue(nether != null, "the nether is loaded");
+        nether.setChunkForced(0, 0, true);
+        Vec3 where = new Vec3(8.5, 70.0, 8.5);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(nether.isPositionEntityTicking(BlockPos.containing(where)), "the nether chunk is ready"))
+                .thenExecute(() -> {
+                    int replaced = 0;
+                    for (int attempt = 0; attempt < 800 && replaced == 0; attempt++) {
+                        var mob = EntityType.WITHER_SKELETON.create(nether, net.minecraft.world.entity.EntitySpawnReason.NATURAL);
+                        var event = new net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent(mob, nether, where.x, where.y, where.z,
+                                nether.getCurrentDifficultyAt(BlockPos.containing(where)), net.minecraft.world.entity.EntitySpawnReason.NATURAL, null, null);
+                        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event);
+                        if (event.isSpawnCancelled()) replaced++;
+                    }
+                    var wild = nether.getEntitiesOfClass(GirlEntity.class, new AABB(where, where).inflate(8.0), g -> g.girlType() == GirlType.GALATH && !g.hasOwner());
+                    int again = 0;
+                    for (int attempt = 0; attempt < 300; attempt++) {
+                        var mob = EntityType.BLAZE.create(nether, net.minecraft.world.entity.EntitySpawnReason.NATURAL);
+                        var event = new net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent(mob, nether, where.x, where.y, where.z,
+                                nether.getCurrentDifficultyAt(BlockPos.containing(where)), net.minecraft.world.entity.EntitySpawnReason.NATURAL, null, null);
+                        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event);
+                        if (event.isSpawnCancelled()) again++;
+                    }
+                    var spawnerMob = EntityType.WITHER_SKELETON.create(nether, net.minecraft.world.entity.EntitySpawnReason.SPAWNER);
+                    var spawnerEvent = new net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent(spawnerMob, nether, where.x, where.y, where.z,
+                            nether.getCurrentDifficultyAt(BlockPos.containing(where)), net.minecraft.world.entity.EntitySpawnReason.SPAWNER, null, null);
+                    net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(spawnerEvent);
+                    int standing = wild.size();
+                    wild.forEach(net.minecraft.world.entity.Entity::discard);
+                    nether.setChunkForced(0, 0, false);
+                    h.assertTrue(replaced == 1, "some natural wither skeleton spawns turn into a wild Galath");
+                    h.assertTrue(standing == 1, "and she stands there");
+                    h.assertTrue(again == 0, "never a second wild Galath right next to the first");
+                    h.assertTrue(!spawnerEvent.isSpawnCancelled(), "spawner and spawn-egg mobs are left alone");
+                })
+                .thenSucceed();
+    }
+
+    private static void galathSave(GameTestHelper h) {
+        GirlEntity galath = spawn(h, GirlType.GALATH, 8, 8);
+        galath.galathBrain().knockOut(null);
+        h.assertTrue(galath.isParalyzed(), "knocked out");
+        TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, h.getLevel().registryAccess());
+        galath.saveWithoutId(out);
+        GirlEntity copy = Main.GIRLS.get(GirlType.GALATH).get().create(h.getLevel(), net.minecraft.world.entity.EntitySpawnReason.LOAD);
+        copy.load(TagValueInput.create(ProblemReporter.DISCARDING, h.getLevel().registryAccess(), out.buildResult()));
+        h.assertTrue(copy.isParalyzed() && copy.galathBrain().state() == com.trolmastercard.sexmod.galath.GalathBrain.State.KNOCKED_GROUND, "a saved, knocked-out Galath wakes up still yielding");
+        h.assertTrue(copy.getHealth() == 1.0F, "with the health she had");
+        h.succeed();
     }
 }

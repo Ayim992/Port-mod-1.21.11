@@ -60,7 +60,7 @@ public final class HornyMeter {
 
     /** Called every client tick: hides the meter outside scenes and turns Jump into "finish" when full. */
     public static void tick(Minecraft client) {
-        boolean inScene = client.player != null && client.player.getVehicle() instanceof GirlEntity;
+        boolean inScene = SceneState.localPlayerInScene();
         if (!inScene) {
             if (visible) hide();
             return;

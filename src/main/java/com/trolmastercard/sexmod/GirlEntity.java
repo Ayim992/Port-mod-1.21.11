@@ -59,6 +59,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private static final EntityDataAccessor<String> OWNER = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> DOWNED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<String> HIDDEN_BONES = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
+    /** A clip played by a mob action that moves (Galath's flight actions): unlike a scene it does not hold her still. */
+    private static final EntityDataAccessor<String> ACTION_CLIP = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Integer> ACTION_SEQ = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> PARALYZED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> FLIGHT_RIDE = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> BOOST_CHARGES = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> PLAYER_FORM = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> SUMMON_FIRST = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final double MAX_ACTION_DISTANCE_SQ = 8.0 * 8.0;
@@ -71,6 +77,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     public static BiConsumer<GirlEntity, String> playCue = (girl, cue) -> {};
 
     private final GirlType girlType;
+    private final com.trolmastercard.sexmod.galath.@Nullable GalathBrain galathBrain;
     private final GirlInventory inventory = new GirlInventory(this);
     private final SimpleContainer storage = new SimpleContainer(27);
     private @Nullable BlockPos home;
@@ -107,12 +114,13 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     public GirlEntity(EntityType<? extends GirlEntity> entityType, Level level, GirlType girlType) {
         super(entityType, level);
         this.girlType = girlType;
+        this.galathBrain = girlType == GirlType.GALATH ? new com.trolmastercard.sexmod.galath.GalathBrain(this) : null;
         if (girlType.companion) {
             this.inventory.setItem(GirlInventory.WEAPON, new ItemStack(Items.IRON_SWORD));
             this.inventory.setItem(GirlInventory.BOW, new ItemStack(Items.BOW));
         }
-        if (girlType == GirlType.BEE) {
-            // The bee hovers: flying navigation and move control instead of the ground ones.
+        if (girlType.flier) {
+            // The bee and Galath hover: flying navigation and move control instead of the ground ones.
             this.moveControl = new net.minecraft.world.entity.ai.control.FlyingMoveControl(this, 20, true);
             var flying = new net.minecraft.world.entity.ai.navigation.FlyingPathNavigation(this, level);
             flying.setCanOpenDoors(false);
@@ -122,6 +130,15 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         }
     }
 
+    public static AttributeSupplier.Builder createAttributes(GirlType type) {
+        if (type == GirlType.GALATH) {
+            // The original's Galath: 110 health, 0.6 flying and movement speed, 50 follow range.
+            return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 110.0).add(Attributes.MOVEMENT_SPEED, 0.6)
+                    .add(Attributes.FLYING_SPEED, 0.6).add(Attributes.FOLLOW_RANGE, 50.0).add(Attributes.ATTACK_DAMAGE, 5.0);
+        }
+        return createAttributes();
+    }
+
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 20.0).add(Attributes.MOVEMENT_SPEED, 0.25)
                 .add(Attributes.ATTACK_DAMAGE, 2.0).add(Attributes.FOLLOW_RANGE, 32.0).add(Attributes.FLYING_SPEED, 0.5);
@@ -129,6 +146,16 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     public GirlType girlType() {
         return this.girlType;
+    }
+
+    /** Galath's behaviour; only exists for her. */
+    public com.trolmastercard.sexmod.galath.GalathBrain galathBrain() {
+        if (this.galathBrain == null) throw new IllegalStateException(this.girlType + " has no Galath brain");
+        return this.galathBrain;
+    }
+
+    public boolean isGalath() {
+        return this.girlType == GirlType.GALATH;
     }
 
     /** Follows an owner and has a home; false while the constructor is still running. */
@@ -151,13 +178,14 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, 0.7) {
             @Override
             public boolean canUse() {
-                return GirlEntity.this.girlType != GirlType.BEE && GirlEntity.this.girlType != GirlType.SLIME && !GirlEntity.this.hasOwner() && !GirlEntity.this.isReturningHome() && super.canUse();
+                return !GirlEntity.this.girlType.flier && GirlEntity.this.girlType != GirlType.SLIME && !GirlEntity.this.hasOwner() && !GirlEntity.this.isReturningHome() && super.canUse();
             }
         });
         this.goalSelector.addGoal(4, new net.minecraft.world.entity.ai.goal.WaterAvoidingRandomFlyingGoal(this, 1.0) {
             @Override
             public boolean canUse() {
-                return GirlEntity.this.girlType == GirlType.BEE && !GirlEntity.this.hasOwner() && !GirlEntity.this.isReturningHome() && super.canUse();
+                return GirlEntity.this.girlType != null && GirlEntity.this.girlType.flier && !GirlEntity.this.hasOwner() && !GirlEntity.this.isReturningHome()
+                        && (GirlEntity.this.galathBrain == null || GirlEntity.this.galathBrain.isIdle() && !GirlEntity.this.isParalyzed()) && super.canUse();
             }
         });
         this.goalSelector.addGoal(4, new CompanionGoals.SlimeHop(this));
@@ -176,6 +204,11 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         builder.define(DOWNED, false);
         builder.define(SUMMON_FIRST, false);
         builder.define(PLAYER_FORM, false);
+        builder.define(ACTION_CLIP, "");
+        builder.define(ACTION_SEQ, 0);
+        builder.define(PARALYZED, false);
+        builder.define(FLIGHT_RIDE, false);
+        builder.define(BOOST_CHARGES, 0);
         builder.define(HIDDEN_BONES, "");
     }
 
@@ -257,6 +290,47 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         return !this.isPlayerForm() && super.shouldBeSaved();
     }
 
+    public String actionClip() {
+        return this.entityData.get(ACTION_CLIP);
+    }
+
+    public int actionSeq() {
+        return this.entityData.get(ACTION_SEQ);
+    }
+
+    /** Plays a clip without freezing her (empty string returns to the automatic idle/walk/fly). */
+    public void setActionClip(String clip) {
+        if (clip.equals(this.actionClip()) && clip.isEmpty()) return;
+        this.entityData.set(ACTION_CLIP, clip);
+        this.entityData.set(ACTION_SEQ, this.actionSeq() + 1);
+    }
+
+    public boolean isParalyzed() {
+        return this.entityData.get(PARALYZED);
+    }
+
+    public void setParalyzed(boolean paralyzed) {
+        this.entityData.set(PARALYZED, paralyzed);
+    }
+
+    /** True while the owner flies on her back. */
+    public boolean isFlightRide() {
+        return this.entityData.get(FLIGHT_RIDE);
+    }
+
+    public void setFlightRide(boolean ride) {
+        this.entityData.set(FLIGHT_RIDE, ride);
+    }
+
+    /** Galath's boost pips while she is being ridden (0 to 3). */
+    public int boostCharges() {
+        return this.entityData.get(BOOST_CHARGES);
+    }
+
+    public void setBoostCharges(int charges) {
+        this.entityData.set(BOOST_CHARGES, Math.max(0, Math.min(com.trolmastercard.sexmod.galath.GalathBrain.MAX_BOOST_CHARGES, charges)));
+    }
+
     /** Bones hidden by the wardrobe, comma separated. */
     public String hiddenBones() {
         return this.entityData.get(HIDDEN_BONES);
@@ -328,7 +402,23 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (hand != InteractionHand.MAIN_HAND || player.isShiftKeyDown()) return super.mobInteract(player, hand);
+        if (this.isGalath() && !this.isPlayerForm()) return this.interactGalath(player);
         if (this.level().isClientSide() && !this.inScene()) openMenu.accept(this);
+        return InteractionResult.SUCCESS;
+    }
+
+    /**
+     * Galath: a wild one has no menu (a knocked-out one takes her surrender when right-clicked), her coin in hand
+     * sends her back, and only her master gets the menu.
+     */
+    private InteractionResult interactGalath(Player player) {
+        if (player.getMainHandItem().is(Main.GALATH_COIN.get())) return InteractionResult.PASS;
+        if (!this.hasOwner() || this.isParalyzed()) {
+            if (!this.level().isClientSide() && player instanceof ServerPlayer serverPlayer) this.galathBrain().surrender(serverPlayer);
+            return InteractionResult.SUCCESS;
+        }
+        boolean busy = this.inScene() || this.isFlightRide() || this.actionClip().startsWith("desummon");
+        if (this.level().isClientSide() && !busy && player.getUUID().equals(this.getOwnerId())) openMenu.accept(this);
         return InteractionResult.SUCCESS;
     }
 
@@ -344,6 +434,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             return;
         }
         if (this.girlType == GirlType.ALLIE && (this.summonStage != 2 || !player.getUUID().equals(this.getOwnerId()))) return;
+        boolean realGalath = this.isGalath() && !this.isPlayerForm();
+        if (realGalath && (!player.getUUID().equals(this.getOwnerId()) || this.isParalyzed() || this.isFlightRide() || this.galathBrain().immobile())) return;
+        if (realGalath && GirlActions.RIDE.equals(actionId)) {
+            this.galathBrain().startRide(player);
+            return;
+        }
         if (this.isPlayerForm()) {
             if (!this.approvedRequest) {
                 com.trolmastercard.sexmod.form.PlayerForms.request(player, this, actionId);
@@ -352,7 +448,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             this.approvedRequest = false;
         }
         AnimationIndex index = AnimationIndex.get(this.girlType);
-        if (this.girlType.follower && this.performCompanionAction(player, actionId)) return;
+        if (this.girlType.follower && !realGalath && this.performCompanionAction(player, actionId)) return;
         if (GirlActions.DRESS.equals(actionId)) {
             if (!this.girlType.hasOutfit()) return;
             this.setDressed(true);
@@ -405,6 +501,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     /** Begins the chosen scene (after payment and, for bedded scenes, after the walk to the bed). */
     private void startScene(ServerPlayer player, GirlActions.Action action) {
         AnimationIndex index = AnimationIndex.get(this.girlType);
+        if (this.galathBrain != null) this.galathBrain.land();
         this.scene = action;
         this.lockRotation();
         if (action.partner()) {
@@ -579,10 +676,11 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.tickAllie();
         this.tickBedWalk();
         this.tickWild();
+        if (this.galathBrain != null) this.galathBrain.tick();
         if (this.scene == null) {
             // Scenes are not saved, but riding is: after a reload the partner would stay mounted
-            // on a character that walks around. Drop them, and clear any stale clip.
-            if (this.isVehicle()) this.ejectPassengers();
+            // on a character that walks around. Drop them (a flight ride is the exception), and clear any stale clip.
+            if (this.isVehicle() && !this.isFlightRide()) this.ejectPassengers();
             if (this.inScene()) this.setAnimation("");
             return;
         }
@@ -621,6 +719,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.askCooldown = 2400;
         this.hornyTimer = 0;
         player.displayClientMessage(Component.translatable("msg.sexmod.advance_declined", this.getDisplayName()), true);
+        if (this.galathBrain != null && this.hasOwner()) this.galathBrain.deSummon();
     }
 
     public boolean isPregnant() {
@@ -806,7 +905,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     @Override
     protected boolean isImmobile() {
-        return super.isImmobile() || this.inScene() || this.isDowned();
+        return super.isImmobile() || this.inScene() || this.isDowned() || (this.galathBrain != null && this.galathBrain.immobile());
     }
 
     // --- riding: the partner is hidden and drawn through the character's own player rig ---------
@@ -825,6 +924,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
      */
     @Override
     protected void positionRider(Entity passenger, Entity.MoveFunction moveFunction) {
+        if (this.isFlightRide()) {
+            // Flying with her master on her back.
+            double yaw = Math.toRadians(this.getYRot());
+            moveFunction.accept(passenger, this.getX() + Math.sin(yaw) * 0.25, this.getY() + this.getBbHeight() * 0.55, this.getZ() - Math.cos(yaw) * 0.25);
+            return;
+        }
         double yaw = Math.toRadians(this.getYRot());
         double eyeY = this.getY() + this.getBbHeight() * 0.6;
         moveFunction.accept(passenger,
@@ -836,7 +941,9 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     @Override
     protected void removePassenger(Entity passenger) {
         super.removePassenger(passenger);
-        if (!this.level().isClientSide() && this.scene != null && this.scene.partner()) this.endScene();
+        if (this.level().isClientSide()) return;
+        if (this.isFlightRide() && this.galathBrain != null) this.galathBrain.stopRide();
+        if (this.scene != null && this.scene.partner()) this.endScene();
     }
 
     @Override
@@ -846,6 +953,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        if (this.isGalath() && !this.isPlayerForm()) return this.hurtGalath(level, source, amount);
         // The original characters enter their own states instead of dying to player hits.
         if (source.getEntity() instanceof Player) return false;
         if (this.girlType.companion && this.hasOwner() && !this.isDowned() && amount >= this.getHealth()) {
@@ -856,6 +964,53 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             return true;
         }
         return super.hurtServer(level, source, amount);
+    }
+
+    /**
+     * Galath ignores fire, drowning, cactus, falls and walls. Wild, players can fight her and running out of health knocks
+     * her out instead of killing her; tamed, only the world can hurt her and she returns to her coin instead of dying.
+     */
+    private boolean hurtGalath(ServerLevel level, DamageSource source, float amount) {
+        if (source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) return super.hurtServer(level, source, amount);
+        if (source.is(net.minecraft.tags.DamageTypeTags.IS_FIRE) || source.is(net.minecraft.tags.DamageTypeTags.IS_DROWNING)
+                || source.is(net.minecraft.tags.DamageTypeTags.IS_FALL) || source.is(net.minecraft.world.damagesource.DamageTypes.CACTUS)
+                || source.is(net.minecraft.world.damagesource.DamageTypes.FLY_INTO_WALL) || source.is(net.minecraft.world.damagesource.DamageTypes.IN_WALL)) {
+            return false;
+        }
+        if (this.isParalyzed() || this.galathBrain().immobile()) return false;
+        if (this.hasOwner()) {
+            if (source.getEntity() instanceof Player) return false;
+            if (amount >= this.getHealth()) {
+                this.setHealth(1.0F);
+                this.galathBrain().deSummon();
+                return true;
+            }
+            return super.hurtServer(level, source, amount);
+        }
+        if (amount >= this.getHealth()) {
+            Entity attacker = source.getEntity();
+            this.galathBrain().knockOut(attacker == null ? null : attacker.position());
+            return true;
+        }
+        return super.hurtServer(level, source, amount);
+    }
+
+    @Override
+    public void startSeenByPlayer(ServerPlayer player) {
+        super.startSeenByPlayer(player);
+        if (this.galathBrain != null) this.galathBrain.startSeenBy(player);
+    }
+
+    @Override
+    public void stopSeenByPlayer(ServerPlayer player) {
+        super.stopSeenByPlayer(player);
+        if (this.galathBrain != null) this.galathBrain.stopSeenBy(player);
+    }
+
+    @Override
+    public void remove(Entity.RemovalReason reason) {
+        if (this.galathBrain != null) this.galathBrain.onRemoved();
+        super.remove(reason);
     }
 
     @Override
@@ -891,6 +1046,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         return switch (this.girlType) {
             case JENNY -> null;
             case LUNA -> com.trolmastercard.sexmod.registry.ModSounds.pick("girls.luna.ouu", this.random);
+            case GALATH -> this.tickCount % 20 == 0 ? com.trolmastercard.sexmod.registry.ModSounds.pick("girls.galath.uuh", this.random) : null;
             default -> super.getHurtSound(source);
         };
     }
@@ -902,6 +1058,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             case LUNA -> this.random.nextFloat() * 100.0F > 95.0F
                     ? com.trolmastercard.sexmod.registry.ModSounds.GIRLS_ALLIE_SCAWY_SCAWY2.get()
                     : com.trolmastercard.sexmod.registry.ModSounds.GIRLS_LUNA_OUU_OUU12.get();
+            case GALATH -> null;
             default -> super.getDeathSound();
         };
     }
@@ -922,6 +1079,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         output.putInt("SlimeProgress", this.slimeProgress);
         output.putInt("BirthTimer", this.birthTimer);
         output.putInt("HornyTimer", this.hornyTimer);
+        if (this.isParalyzed()) output.putBoolean("Paralyzed", true);
         net.minecraft.world.ContainerHelper.saveAllItems(output, this.inventory.getItems());
         if (this.girlType.storage) net.minecraft.world.ContainerHelper.saveAllItems(output.child("Storage"), this.storage.getItems());
     }
@@ -937,6 +1095,10 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.slimeProgress = input.getIntOr("SlimeProgress", 0);
         this.birthTimer = input.getIntOr("BirthTimer", 0);
         this.hornyTimer = input.getIntOr("HornyTimer", 3200);
+        if (this.galathBrain != null && input.getBooleanOr("Paralyzed", false) && !this.hasOwner()) {
+            this.setParalyzed(true);
+            this.galathBrain.restoreParalysis();
+        }
         this.inventory.clearContent();
         net.minecraft.world.ContainerHelper.loadAllItems(input, this.inventory.getItems());
         this.syncEquipment();
@@ -949,6 +1111,18 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     // --- GeckoLib -------------------------------------------------------------------------------
 
     private int observedSeq = -1;
+    private int observedActionSeq = -1;
+
+    /** Galath's clip outside scenes: a forced action clip, the ride, flying idle, or the ground walk. */
+    private String galathClip(boolean moving, AnimationIndex index) {
+        String forced = this.actionClip();
+        if (!forced.isEmpty() && index.has(forced)) return forced;
+        if (this.isFlightRide()) return "controlled_flight";
+        boolean grounded = this.onGround() || (this.getY() - Math.floor(this.getY()) < 0.3 && !this.level().getBlockState(this.blockPosition().below()).getCollisionShape(this.level(), this.blockPosition().below()).isEmpty());
+        if (!grounded) return "idle_flying";
+        if (moving) return this.isSprinting() && index.has("run") ? "run" : "walk";
+        return "idle";
+    }
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
@@ -962,6 +1136,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
                     clipName = !this.onGround() && index.has("jumpair") ? "jumpair" : "idle";
                 } else if (this.girlType == GirlType.ALLIE) {
                     clipName = this.entityData.get(SUMMON_FIRST) ? "summon_wait" : "summon_normal_wait";
+                } else if (this.girlType == GirlType.GALATH) {
+                    clipName = this.galathClip(test.isMoving(), index);
+                    if (clipName.equals(this.actionClip()) && this.observedActionSeq != this.actionSeq()) {
+                        this.observedActionSeq = this.actionSeq();
+                        test.controller().reset();
+                    }
                 } else {
                     clipName = test.isMoving() && index.has("walk") ? "walk" : index.has("idle") ? "idle" : "null";
                 }

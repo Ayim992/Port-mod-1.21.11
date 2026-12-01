@@ -39,7 +39,14 @@ def fix(o):
 def convert_anim(d):
     kept = {}
     for name, clip in d["animations"].items():
-        if "rape" in name.lower(): continue
+        # The pounce clips (rape_prepare, rape_charge) belong to the wild attack and are never ported. The act clips are
+        # reused for Galath's owner-chosen "cowgirl" scene under neutral names.
+        low = name.lower()
+        if "rape_prepare" in low or "rape_charge" in low: continue
+        if "rape" in low:
+            name = name.replace("rape_cum_idle", "cowgirl_cum_idle").replace("rape_cum", "cowgirl_cum").replace("rape_intro", "cowgirl_intro")
+            name = re.sub(r"rape(\d)", r"cowgirl\1", name)
+            if "rape" in name.lower(): continue
         c = dict(clip)
         if c.get("bones"): c["bones"] = fix(c["bones"])
         se = c.get("sound_effects")
@@ -49,6 +56,33 @@ def convert_anim(d):
     d["animations"] = kept
     return d
 
+# Galath's wing membrane. The original draws it as a mesh through the empty "wingRV0..13" vertex bones; GeckoLib has no
+# such pass, so the same sprite (the bat wing in galath.png, u 16..32, v 8..16 of the 64x64 uv space) goes onto thin
+# panels, one per wing segment so the membrane follows the segments when the wing flexes.
+WING_SPRITE = (16.0, 8.0, 32.0, 16.0)
+WING_SEGMENTS = (("", 22.70058, 29.70058), ("2", 29.70058, 36.70058), ("3", 36.70058, 43.70058))
+
+def add_wing_membrane(bones):
+    names = {b["name"] for b in bones}
+    if "wingRV0" not in names or "wingRmembrane0" in names: return
+    u0, v0, u1, v1 = WING_SPRITE
+    z = 2.26963
+    for side, spine, outer, rotation in (("R", -2.61898, -10.69398, -90), ("L", 2.61898, 10.69398, 90)):
+        for index, (suffix, y0, y1) in enumerate(WING_SEGMENTS):
+            f0, f1 = (y0 - WING_SEGMENTS[0][1]) / 21.0, (y1 - WING_SEGMENTS[0][1]) / 21.0
+            width, height = abs(outer - spine), y1 - y0
+            cx, cy = (spine + outer) / 2.0, (y0 + y1) / 2.0
+            # u runs from the shoulder (u1) to the tip (u0) as y rises
+            near, far = u1 - (u1 - u0) * f0, u1 - (u1 - u0) * f1
+            lo, hi = (far, near) if rotation < 0 else (near, far)   # u grows along the cube's local x
+            south = {"uv": [lo, v0], "uv_size": [hi - lo, v1 - v0]}
+            north = {"uv": [hi, v0], "uv_size": [lo - hi, v1 - v0]}
+            edge = {"uv": [u1, v0], "uv_size": [0.01, 0.01]}
+            bones.append({"name": f"wing{side}membrane{index}", "parent": f"wing{side}{suffix}", "pivot": [cx, cy, z],
+                          "cubes": [{"origin": [cx - height / 2.0, cy - width / 2.0, z - 0.01], "size": [height, width, 0.02],
+                                     "pivot": [cx, cy, z], "rotation": [0, 0, rotation],
+                                     "uv": {"north": north, "south": south, "east": edge, "west": edge, "up": edge, "down": edge}}]})
+
 def convert_geo(d):
     geos = d.get("minecraft:geometry")
     if geos:
@@ -56,7 +90,15 @@ def convert_geo(d):
         names = {b["name"] for b in bones}
         if "Head2" in names and "boyCam" not in names:
             bones.append({"name": "boyCam", "parent": "Head2", "pivot": [0, 26.25, -19.5]})
+        add_wing_membrane(bones)
     return d
+
+if len(sys.argv) == 3 and sys.argv[1] == "--patch-geo":
+    # re-apply the geo repairs to an already converted file (the original sources are gone after the first run)
+    d = json.load(open(sys.argv[2], encoding="utf-8"))
+    json.dump(convert_geo(d), open(sys.argv[2], "w", encoding="utf-8"), separators=(",", ":"))
+    print("patched", sys.argv[2])
+    sys.exit(0)
 
 n = 0
 for src, dst, fn in (("animations", "geckolib/animations", convert_anim), ("geo", "geckolib/models", convert_geo)):

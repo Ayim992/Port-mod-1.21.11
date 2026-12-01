@@ -30,6 +30,7 @@ public final class AnimationIndex {
             "bee|bowcharge", "bee|sex_cum",
             "bia|anal_cum", "bia|anal_prepare", "bia|anal_wait", "bia|bowcharge", "bia|sitdown", "bia|talk_horny", "bia|throwpearl",
             "ellie|bowcharge", "ellie|carry_intro", "ellie|cowgirlstart", "ellie|dash", "ellie|missionary_start", "ellie|sitdown", "ellie|throwpearl",
+            "galath|bed_cum", "galath|corrupt_cum", "galath|cowgirl_cum",
             "jenny|blowjobcum", "jenny|bowcharge", "jenny|doggycum", "jenny|doggystart", "jenny|paizuri_cum", "jenny|paizuri_start", "jenny|throwpearl",
             "luna|bowcharge", "luna|sitting_cum", "luna|touch_boobs_cum");
     private final Map<String, Clip> clips = new HashMap<>();

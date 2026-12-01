@@ -1,12 +1,19 @@
 # Port-mod-1.21.11
 
 NeoForge 1.21.11 port of the remapped Fapcraft/Jenny Mod 1.12.2 source
-(<https://github.com/ReverseEngineeringEnthusiasts/Jenny-Mod-Fapcraft>, GPL-3.0 with
-section 7 attribution terms: credit **ReverseEngineeringEnthusiasts** and keep
-`banner.txt` intact).
+(<https://github.com/ReverseEngineeringEnthusiasts/Jenny-Mod-Fapcraft>, GPL-3.0 with section 7 terms:
+credit **ReverseEngineeringEnthusiasts** and keep `banner.txt` intact). The entity/scene/render layer is adapted
+from <https://github.com/wiarty/jenny-mod-26.3> (MIT). Original models, animations, textures and sounds belong to
+their authors (Schnurri/trolmastercard and the voice actresses credited in the original mod).
 
-18+ only.
+**18+ only.**
 
-Stack: NeoForge 21.11.48, ModDevGradle 2.0.149, GeckoLib 5.4.6, JDK 21.
+Stack: NeoForge 21.11.48, GeckoLib 5.4.6, JDK 21.
 
-Status: scaffold builds (`./gradlew build`). Porting is staged; see `PORTING.md`.
+```
+./gradlew build                 # jar in build/libs
+./gradlew runGameTestServer     # 21 headless behaviour tests
+xvfb-run ./gradlew runClientTest   # dev-only: screenshots in run/screenshots (software GL)
+```
+
+See `PORTING.md` for what is ported, what was left out on purpose, and how each part was checked.

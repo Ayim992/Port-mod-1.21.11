@@ -258,7 +258,7 @@ public final class CompanionGoals {
         @Override
         public void start() {
             this.cooldown = 22 + this.girl.getRandom().nextInt(8);
-            float yaw = this.girl.getRandom().nextFloat() * 360.0F;
+            float yaw = this.girl.slimeHopYaw();
             double radians = Math.toRadians(yaw);
             this.girl.setYRot(yaw);
             this.girl.setYHeadRot(yaw);

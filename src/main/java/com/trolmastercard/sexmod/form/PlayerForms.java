@@ -254,8 +254,16 @@ public final class PlayerForms {
     public static void registerCommands(RegisterCommandsEvent event) {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
         dispatcher.register(Commands.literal("sexmod")
-                .then(Commands.literal("accept").executes(context -> accept(context.getSource().getPlayerOrException()) ? 1 : 0))
-                .then(Commands.literal("decline").executes(context -> decline(context.getSource().getPlayerOrException()) ? 1 : 0))
+                .then(Commands.literal("accept").executes(context -> {
+                    ServerPlayer player = context.getSource().getPlayerOrException();
+                    if (com.trolmastercard.sexmod.NpcRequests.hasPending(player)) return com.trolmastercard.sexmod.NpcRequests.accept(player) ? 1 : 0;
+                    return accept(player) ? 1 : 0;
+                }))
+                .then(Commands.literal("decline").executes(context -> {
+                    ServerPlayer player = context.getSource().getPlayerOrException();
+                    if (com.trolmastercard.sexmod.NpcRequests.hasPending(player)) return com.trolmastercard.sexmod.NpcRequests.decline(player) ? 1 : 0;
+                    return decline(player) ? 1 : 0;
+                }))
                 .then(Commands.literal("revert").executes(context -> {
                     ServerPlayer player = context.getSource().getPlayerOrException();
                     if (!isTransformed(player)) return 0;

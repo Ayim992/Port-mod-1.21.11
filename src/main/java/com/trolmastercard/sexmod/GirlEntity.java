@@ -26,6 +26,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
@@ -42,6 +43,7 @@ import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import com.trolmastercard.sexmod.form.PlayerForms;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
@@ -75,6 +77,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private boolean returningHome;
     private @Nullable Runnable scriptEnd;
     private @Nullable PendingBed pendingBed;
+    /** Wild advances: ticks until the character may ask a player again, bee arousal timer, slime pregnancy state. */
+    public int askCooldown;
+    public int hornyTimer = 3200;
+    public int slimeProgress;
+    public int birthTimer;
+    private int slimeHopCount;
 
     /** A bedded scene waiting for the girl to reach her side of the bed. */
     private record PendingBed(GirlActions.Action action, UUID player, GirlBeds.Spot spot, int ticks) {}
@@ -570,6 +578,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.tickCompanion();
         this.tickAllie();
         this.tickBedWalk();
+        this.tickWild();
         if (this.scene == null) {
             // Scenes are not saved, but riding is: after a reload the partner would stay mounted
             // on a character that walks around. Drop them, and clear any stale clip.
@@ -593,6 +602,121 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             this.endScene();
         } else if (!clip.loops() && this.stageTicks >= Math.max(1, Math.round(clip.seconds() * 20.0F))) {
             this.nextStage();
+        }
+    }
+
+    // --- wild advances (bee, pregnant slime girl): she asks, the player answers ---------------------------
+
+    /** Starts a scene a player just accepted from an advance: free of charge and without a bed. */
+    public boolean startApproved(ServerPlayer player, String actionId) {
+        GirlActions.Action action = GirlActions.find(this.girlType, actionId);
+        if (action == null || this.inScene() || this.pendingBed != null || player.isPassenger() || this.isVehicle()) return false;
+        if (player.distanceToSqr(this) > MAX_ACTION_DISTANCE_SQ * 4) return false;
+        this.startScene(player, action);
+        return true;
+    }
+
+    /** The player said no: she backs off for a while. */
+    public void onAdvanceDeclined(ServerPlayer player) {
+        this.askCooldown = 2400;
+        this.hornyTimer = 0;
+        player.displayClientMessage(Component.translatable("msg.sexmod.advance_declined", this.getDisplayName()), true);
+    }
+
+    public boolean isPregnant() {
+        return this.slimeProgress >= 2;
+    }
+
+    private @Nullable ServerPlayer nearestFreePlayer(double range) {
+        ServerPlayer best = null;
+        double bestDistance = range * range;
+        for (Player candidate : this.level().getEntitiesOfClass(Player.class, this.getBoundingBox().inflate(range))) {
+            if (!(candidate instanceof ServerPlayer player) || player.isSpectator() || player.isPassenger() || player.getUUID().equals(this.getOwnerId())) continue;
+            if (PlayerForms.isTransformed(player)) continue;
+            double distance = this.distanceToSqr(player);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = player;
+            }
+        }
+        return best;
+    }
+
+    /** Server tick for the bee's arousal timer and the slime girl's pregnancy and birth. */
+    private void tickWild() {
+        if (this.askCooldown > 0) this.askCooldown--;
+        if (this.isPlayerForm() || this.inScene() || this.pendingBed != null) return;
+        if (this.girlType == GirlType.BEE && !this.hasOwner()) {
+            if (this.hornyTimer < 4800) {
+                this.hornyTimer++;
+            } else if (this.askCooldown <= 0) {
+                ServerPlayer target = this.nearestFreePlayer(10.0);
+                if (target != null) {
+                    if (this.distanceToSqr(target) > 4.0) {
+                        this.getNavigation().moveTo(target, 1.0);
+                    } else {
+                        this.hornyTimer = 0;
+                        this.askCooldown = 1200;
+                        this.getNavigation().stop();
+                        NpcRequests.ask(target, this, "sex");
+                    }
+                }
+            }
+        }
+        if (this.girlType == GirlType.SLIME) this.tickSlime();
+    }
+
+    private void tickSlime() {
+        if (this.level() instanceof ServerLevel server && (this.isPregnant() || this.birthTimer > 0) && this.tickCount % 10 == 0) {
+            server.sendParticles(ParticleTypes.HEART, this.getX(), this.getY() + 1.4, this.getZ(), 1, 0.3, 0.3, 0.3, 0.0);
+        }
+        if (this.birthTimer > 0 && --this.birthTimer == 0) this.giveBirth();
+        if (this.isPregnant() && this.askCooldown <= 0 && !this.hasOwner()) {
+            ServerPlayer target = this.nearestFreePlayer(30.0);
+            if (target != null && this.distanceToSqr(target) < 4.0 && this.onGround()) {
+                this.askCooldown = 1200;
+                String action = this.slimeProgress >= 4 && this.random.nextBoolean() ? "doggy" : "blowjob";
+                NpcRequests.ask(target, this, action);
+            }
+        }
+    }
+
+    /** Called by the hop goal: slime hops raise pregnancy progress and she hops toward the nearest player once pregnant. */
+    public float slimeHopYaw() {
+        this.slimeHopCount++;
+        if (this.isPregnant()) {
+            this.slimeProgress++;
+            ServerPlayer target = this.nearestFreePlayer(30.0);
+            if (target != null) {
+                return (float)(Math.atan2(target.getZ() - this.getZ(), target.getX() - this.getX()) * 180.0 / Math.PI) - 90.0F;
+            }
+        }
+        return this.random.nextFloat() * 360.0F;
+    }
+
+    private void giveBirth() {
+        if (!(this.level() instanceof ServerLevel server)) return;
+        WildSlime baby = Main.WILD_SLIME.get().create(server, EntitySpawnReason.BREEDING);
+        if (baby != null) {
+            baby.snapTo(this.getX(), this.getY(), this.getZ(), this.getYRot(), 0.0F);
+            baby.setSize(1, true);
+            server.addFreshEntity(baby);
+        }
+        server.sendParticles(ParticleTypes.WITCH, this.getX(), this.getY() + 1.0, this.getZ(), 20, 0.5, 0.6, 0.5, 0.1);
+        this.playSound(com.trolmastercard.sexmod.registry.ModSounds.pick("misc.plob", this.random), 1.0F, 1.0F);
+        this.slimeProgress = 0;
+        this.setDressed(true);
+    }
+
+    /** The horny potion on a slime girl is the original's "impregnation" step. */
+    @Override
+    protected void onEffectAdded(net.minecraft.world.effect.MobEffectInstance effect, @Nullable Entity source) {
+        super.onEffectAdded(effect, source);
+        if (this.girlType == GirlType.SLIME && !this.level().isClientSide() && effect.getEffect().is(com.trolmastercard.sexmod.registry.ModEffects.HORNY)
+                && !this.isPregnant() && this.birthTimer == 0 && !this.inScene()) {
+            this.slimeProgress = 2;
+            this.setDressed(false);
+            this.removeEffect(com.trolmastercard.sexmod.registry.ModEffects.HORNY);
         }
     }
 
@@ -666,6 +790,10 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.ejectPassengers();
         this.setAnimation("");
         if (this.girlType == GirlType.ALLIE) this.allieSceneEnded(ended);
+        if (this.girlType == GirlType.SLIME && ended != null && ended.partner() && this.isPregnant()) {
+            this.birthTimer = 2400;
+            this.slimeProgress = 0;
+        }
         Runnable end = this.scriptEnd;
         this.scriptEnd = null;
         if (end != null) end.run();
@@ -791,6 +919,9 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         output.storeNullable("Home", BlockPos.CODEC, this.home);
         output.putBoolean("Downed", this.isDowned());
         output.putString("HiddenBones", this.hiddenBones());
+        output.putInt("SlimeProgress", this.slimeProgress);
+        output.putInt("BirthTimer", this.birthTimer);
+        output.putInt("HornyTimer", this.hornyTimer);
         net.minecraft.world.ContainerHelper.saveAllItems(output, this.inventory.getItems());
         if (this.girlType.storage) net.minecraft.world.ContainerHelper.saveAllItems(output.child("Storage"), this.storage.getItems());
     }
@@ -803,6 +934,9 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.home = input.read("Home", BlockPos.CODEC).orElse(null);
         this.entityData.set(DOWNED, input.getBooleanOr("Downed", false));
         this.entityData.set(HIDDEN_BONES, input.getStringOr("HiddenBones", ""));
+        this.slimeProgress = input.getIntOr("SlimeProgress", 0);
+        this.birthTimer = input.getIntOr("BirthTimer", 0);
+        this.hornyTimer = input.getIntOr("HornyTimer", 3200);
         this.inventory.clearContent();
         net.minecraft.world.ContainerHelper.loadAllItems(input, this.inventory.getItems());
         this.syncEquipment();

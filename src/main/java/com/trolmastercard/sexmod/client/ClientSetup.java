@@ -39,6 +39,7 @@ public final class ClientSetup {
             for (GirlType type : GirlType.values()) {
                 event.registerEntityRenderer(Main.GIRLS.get(type).get(), context -> new GirlRenderer<>(context, type));
             }
+            event.registerEntityRenderer(Main.WILD_SLIME.get(), net.minecraft.client.renderer.entity.SlimeRenderer::new);
             GirlEntity.openMenu = girl -> Minecraft.getInstance().setScreen(new ActionScreen(girl));
             GirlEntity.openWardrobe = girl -> Minecraft.getInstance().setScreen(new WardrobeScreen(girl));
             com.trolmastercard.sexmod.form.PlayerForms.openPicker = form -> Minecraft.getInstance().setScreen(new GirlPickerScreen(form));

@@ -61,6 +61,9 @@ public final class SexmodGameTests {
         TESTS.put("full_meter_jump_finishes_the_scene", SexmodGameTests::finishByJump);
         TESTS.put("bedded_scene_needs_a_bed", SexmodGameTests::bedRefusal);
         TESTS.put("bedded_scene_walks_to_the_bed", SexmodGameTests::bedWalk);
+        TESTS.put("bee_asks_before_a_scene", SexmodGameTests::beeAsks);
+        TESTS.put("bee_advance_can_be_declined", SexmodGameTests::beeDeclined);
+        TESTS.put("slime_pregnancy_birth_and_growth", SexmodGameTests::slimeLifecycle);
         TESTS.put("slime_hops", SexmodGameTests::slimeHops);
         TESTS.put("luna_goes_fishing", SexmodGameTests::lunaFishes);
         TESTS.put("menus_match_the_scope", SexmodGameTests::menus);
@@ -324,6 +327,66 @@ public final class SexmodGameTests {
             var bed = h.absolutePos(new BlockPos(12, 1, 8));
             h.assertTrue(jenny.position().distanceTo(net.minecraft.world.phys.Vec3.atBottomCenterOf(bed)) < 2.2, "standing beside the bed");
         });
+    }
+
+    private static void beeAsks(GameTestHelper h) {
+        GirlEntity bee = spawn(h, GirlType.BEE, 8, 8);
+        ServerPlayer player = levelPlayer(h, bee);
+        bee.hornyTimer = 5000;
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(com.trolmastercard.sexmod.NpcRequests.hasPending(player), "the bee should ask the player nearby"))
+                .thenExecute(() -> {
+                    h.assertTrue(!bee.inScene(), "she must not start anything before the answer");
+                    h.assertTrue(com.trolmastercard.sexmod.NpcRequests.accept(player), "accepting starts the scene");
+                    h.assertTrue(bee.inScene() && bee.isVehicle(), "the partner is in the scene");
+                })
+                .thenWaitUntil(() -> {
+                    bee.advanceByPlayer(player);
+                    h.assertTrue(!bee.inScene() && !bee.isVehicle(), "the scene runs to its end");
+                })
+                .thenSucceed();
+    }
+
+    private static void beeDeclined(GameTestHelper h) {
+        GirlEntity bee = spawn(h, GirlType.BEE, 8, 8);
+        ServerPlayer player = levelPlayer(h, bee);
+        bee.hornyTimer = 5000;
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(com.trolmastercard.sexmod.NpcRequests.hasPending(player), "she asks"))
+                .thenExecute(() -> {
+                    h.assertTrue(com.trolmastercard.sexmod.NpcRequests.decline(player), "the player declines");
+                    h.assertTrue(bee.askCooldown > 1200 && bee.hornyTimer == 0, "she backs off for a good while");
+                    h.assertTrue(!com.trolmastercard.sexmod.NpcRequests.accept(player) && !bee.inScene(), "a declined request is gone");
+                })
+                .thenSucceed();
+    }
+
+    private static void slimeLifecycle(GameTestHelper h) {
+        GirlEntity slime = spawn(h, GirlType.SLIME, 8, 8);
+        ServerPlayer player = levelPlayer(h, slime);
+        slime.addEffect(new MobEffectInstance(ModEffects.HORNY, 200));
+        h.assertTrue(slime.isPregnant() && !slime.isDressed() && !slime.hasEffect(ModEffects.HORNY), "the horny potion starts the slime girl's pregnancy");
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(com.trolmastercard.sexmod.NpcRequests.hasPending(player), "a pregnant slime girl asks a player nearby"))
+                .thenExecute(() -> h.assertTrue(com.trolmastercard.sexmod.NpcRequests.accept(player) && slime.inScene(), "accepting starts the scene"))
+                .thenWaitUntil(() -> {
+                    slime.advanceByPlayer(player);
+                    h.assertTrue(!slime.inScene() && !slime.isVehicle(), "scene over");
+                })
+                .thenExecute(() -> {
+                    h.assertTrue(slime.birthTimer > 0, "after the scene the birth countdown runs");
+                    slime.birthTimer = 3;
+                })
+                .thenWaitUntil(() -> h.assertTrue(!h.getLevel().getEntitiesOfClass(com.trolmastercard.sexmod.WildSlime.class, slime.getBoundingBox().inflate(6.0)).isEmpty(), "a friendly slime is born"))
+                .thenExecute(() -> {
+                    var baby = h.getLevel().getEntitiesOfClass(com.trolmastercard.sexmod.WildSlime.class, slime.getBoundingBox().inflate(6.0)).get(0);
+                    baby.setAge(com.trolmastercard.sexmod.WildSlime.MATURITY_TICKS - 3);
+                })
+                .thenWaitUntil(() -> {
+                    var grownUp = h.getLevel().getEntitiesOfClass(GirlEntity.class, slime.getBoundingBox().inflate(8.0), g -> g.girlType() == GirlType.SLIME && g != slime);
+                    h.assertTrue(!grownUp.isEmpty(), "the offspring grows into a new slime girl");
+                })
+                .thenSucceed();
     }
 
     private static void slimeHops(GameTestHelper h) {

@@ -43,6 +43,10 @@ public class Main {
     public static final DeferredHolder<Item, Item> GIRL_WAND = ITEMS.register("girl_wand", () -> new com.trolmastercard.sexmod.item.GirlWandItem(
             new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("girl_wand"))).stacksTo(1)));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<WildSlime>> WILD_SLIME = ENTITY_TYPES.register("friendly_slime", () ->
+            EntityType.Builder.<WildSlime>of(WildSlime::new, MobCategory.CREATURE).sized(0.52F, 0.52F).eyeHeight(0.325F).clientTrackingRange(10)
+                    .build(ResourceKey.create(Registries.ENTITY_TYPE, id("friendly_slime"))));
+
     public static final Map<GirlType, DeferredHolder<EntityType<?>, EntityType<GirlEntity>>> GIRLS = new EnumMap<>(GirlType.class);
     public static final Map<GirlType, DeferredHolder<Item, Item>> SPAWN_EGGS = new EnumMap<>(GirlType.class);
 
@@ -96,6 +100,7 @@ public class Main {
 
     private static void registerAttributes(EntityAttributeCreationEvent event) {
         GIRLS.values().forEach(type -> event.put(type.get(), GirlEntity.createAttributes().build()));
+        event.put(WILD_SLIME.get(), net.minecraft.world.entity.monster.Monster.createMonsterAttributes().build());
     }
 
     private static void fillCreativeTab(BuildCreativeModeTabContentsEvent event) {

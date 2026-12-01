@@ -18,5 +18,14 @@ public final class Config {
 
     public static final ModConfigSpec SPEC = BUILDER.build();
 
+    private static final ModConfigSpec.Builder CLIENT_BUILDER = new ModConfigSpec.Builder();
+
+    /** Galath's futa bones are drawn (original: the /futa command and its sexmod/futa flag; this client only). */
+    public static final ModConfigSpec.BooleanValue FUTA = CLIENT_BUILDER
+            .comment("Draw Galath's futa bones on this client (original: /futa true|false)")
+            .define("futa", true);
+
+    public static final ModConfigSpec CLIENT_SPEC = CLIENT_BUILDER.build();
+
     private Config() {}
 }

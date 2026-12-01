@@ -82,6 +82,13 @@ public final class SexmodGameTests {
         TESTS.put("galath_morning_prompt_and_decline", SexmodGameTests::galathMorning);
         TESTS.put("galath_replaces_some_natural_spawns", SexmodGameTests::galathSpawns);
         TESTS.put("galath_knockout_survives_save", SexmodGameTests::galathSave);
+        TESTS.put("wand_codes_roundtrip_and_reject_junk", SexmodGameTests::wandCodes);
+        TESTS.put("inert_fire_never_spreads_and_burns_out", SexmodGameTests::inertFire);
+        TESTS.put("bee_taming_roll_after_a_scene", SexmodGameTests::beeTaming);
+        TESTS.put("companion_action_clips", SexmodGameTests::companionClips);
+        TESTS.put("go_home_throws_a_pearl_first", SexmodGameTests::goHomePearl);
+        TESTS.put("transformed_player_edits_own_wardrobe", SexmodGameTests::ownWardrobe);
+        TESTS.put("galath_stands_up_if_nobody_takes_her_surrender", SexmodGameTests::galathStandsUp);
     }
 
     private SexmodGameTests() {}
@@ -433,7 +440,10 @@ public final class SexmodGameTests {
         h.assertTrue(bee.getNavigation() instanceof net.minecraft.world.entity.ai.navigation.FlyingPathNavigation, "the bee uses flying navigation");
         ServerPlayer player = levelPlayer(h, bee);
         bee.performAction(player, "follow");
-        h.assertTrue(bee.hasOwner(), "the bee can be asked to follow");
+        h.assertTrue(!bee.hasOwner(), "a bee that has not taken to anyone cannot be asked to follow");
+        bee.setTamed(true);
+        bee.performAction(player, "follow");
+        h.assertTrue(bee.hasOwner(), "a tamed bee can be asked to follow");
         bee.storage().setItem(0, new ItemStack(Items.DIAMOND, 5));
         TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, h.getLevel().registryAccess());
         bee.saveWithoutId(out);
@@ -798,5 +808,155 @@ public final class SexmodGameTests {
         h.assertTrue(copy.isParalyzed() && copy.galathBrain().state() == com.trolmastercard.sexmod.galath.GalathBrain.State.KNOCKED_GROUND, "a saved, knocked-out Galath wakes up still yielding");
         h.assertTrue(copy.getHealth() == 1.0F, "with the health she had");
         h.succeed();
+    }
+
+    // --- wand codes and the inert fire --------------------------------------------------------------
+
+    private static void wandCodes(GameTestHelper h) {
+        var parsed = com.trolmastercard.sexmod.WardrobeCode.parse(com.trolmastercard.sexmod.WardrobeCode.format(GirlType.JENNY, "Head2,armL,armR"));
+        h.assertTrue(parsed != null && parsed.type() == GirlType.JENNY && parsed.bones().equals(java.util.List.of("Head2", "armL", "armR")), "a copied code reads back the same");
+        var bare = com.trolmastercard.sexmod.WardrobeCode.parse(" Head2 , armL ");
+        h.assertTrue(bare != null && bare.type() == null && bare.bones().size() == 2, "a bare bone list is accepted for any character");
+        var empty = com.trolmastercard.sexmod.WardrobeCode.parse("ellie$");
+        h.assertTrue(empty != null && empty.type() == GirlType.ELLIE && empty.bones().isEmpty(), "a code with nothing hidden shows everything");
+        h.assertTrue(com.trolmastercard.sexmod.WardrobeCode.parse(null) == null && com.trolmastercard.sexmod.WardrobeCode.parse("   ") == null, "nothing to paste");
+        h.assertTrue(com.trolmastercard.sexmod.WardrobeCode.parse("nobody$Head2") == null, "an unknown character is refused");
+        h.assertTrue(com.trolmastercard.sexmod.WardrobeCode.parse("jenny$Head2,bad name!") == null, "junk in a bone name is refused");
+        h.assertTrue(com.trolmastercard.sexmod.WardrobeCode.parse("a".repeat(com.trolmastercard.sexmod.WardrobeCode.MAX_LENGTH + 1)) == null, "oversized clipboards are refused");
+        h.succeed();
+    }
+
+    private static void inertFire(GameTestHelper h) {
+        BlockPos fire = new BlockPos(5, 1, 5);
+        h.setBlock(new BlockPos(6, 1, 5), net.minecraft.world.level.block.Blocks.OAK_PLANKS);
+        h.setBlock(new BlockPos(5, 2, 5), net.minecraft.world.level.block.Blocks.OAK_PLANKS);
+        h.setBlock(fire, Main.INERT_FIRE.get());
+        var pig = h.spawn(EntityType.PIG, new BlockPos(5, 1, 5));
+        h.assertTrue(h.getBlockState(fire).is(Main.INERT_FIRE.get()), "the flames are placed");
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(pig.isOnFire() || !pig.isAlive(), "standing in the flames sets an animal alight"))
+                .thenWaitUntil(() -> h.assertTrue(h.getBlockState(fire).isAir(), "the flames burn out by themselves"))
+                .thenExecute(() -> {
+                    h.assertTrue(h.getBlockState(new BlockPos(6, 1, 5)).is(net.minecraft.world.level.block.Blocks.OAK_PLANKS)
+                            && h.getBlockState(new BlockPos(5, 2, 5)).is(net.minecraft.world.level.block.Blocks.OAK_PLANKS), "they never burn the wood beside them");
+                    for (int dx = 0; dx < 12; dx++) {
+                        for (int dz = 0; dz < 12; dz++) {
+                            for (int dy = 1; dy < 4; dy++) {
+                                var state = h.getBlockState(new BlockPos(dx, dy, dz));
+                                h.assertTrue(!state.is(net.minecraft.world.level.block.Blocks.FIRE) && !state.is(Main.INERT_FIRE.get()), "no fire is left or has spread");
+                            }
+                        }
+                    }
+                })
+                .thenSucceed();
+    }
+
+    // --- bee taming and companion actions ----------------------------------------------------------
+
+    private static void beeTaming(GameTestHelper h) {
+        GirlEntity bee = spawn(h, GirlType.BEE, 8, 8);
+        ServerPlayer player = levelPlayer(h, bee);
+        bee.tameRoll = () -> false;
+        bee.performAction(player, "sex");
+        h.assertTrue(bee.inScene() && bee.isVehicle(), "the scene starts");
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    bee.advanceByPlayer(player);
+                    h.assertTrue(!bee.inScene() && !bee.isVehicle(), "the scene runs to its end");
+                })
+                .thenWaitUntil(() -> h.assertTrue(!bee.isTamed(), "the roll went against you: not tamed yet (the afterglow takes about ten seconds)"))
+                .thenIdle(260)
+                .thenExecute(() -> {
+                    h.assertTrue(!bee.isTamed(), "an unlucky roll leaves her untamed");
+                    bee.teleportTo(player.getX() + 1.0, player.getY(), player.getZ()); // she has wandered off while hovering
+                    bee.performAction(player, "follow");
+                    h.assertTrue(!bee.hasOwner(), "untamed, she will not follow");
+                    bee.tameRoll = () -> true;
+                    bee.performAction(player, "sex");
+                    h.assertTrue(bee.inScene(), "you can try again");
+                })
+                .thenWaitUntil(() -> {
+                    bee.advanceByPlayer(player);
+                    h.assertTrue(!bee.inScene(), "second scene over");
+                })
+                .thenIdle(260)
+                .thenExecute(() -> {
+                    h.assertTrue(bee.isTamed(), "a lucky roll tames her");
+                    bee.teleportTo(player.getX() + 1.0, player.getY(), player.getZ());
+                    bee.performAction(player, "follow");
+                    h.assertTrue(bee.hasOwner(), "now she follows");
+                    TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, h.getLevel().registryAccess());
+                    bee.saveWithoutId(out);
+                    GirlEntity copy = Main.GIRLS.get(GirlType.BEE).get().create(h.getLevel(), net.minecraft.world.entity.EntitySpawnReason.LOAD);
+                    copy.load(TagValueInput.create(ProblemReporter.DISCARDING, h.getLevel().registryAccess(), out.buildResult()));
+                    h.assertTrue(copy.isTamed(), "being tamed survives saving");
+                })
+                .thenSucceed();
+    }
+
+    private static void companionClips(GameTestHelper h) {
+        GirlEntity jenny = spawn(h, GirlType.JENNY, 8, 8);
+        ServerPlayer player = levelPlayer(h, jenny);
+        jenny.setOwner(player.getUUID());
+        jenny.playAttackClip();
+        h.assertTrue(jenny.actionClip().equals("attack0"), "the first swing is attack0");
+        jenny.playAttackClip();
+        jenny.playAttackClip();
+        jenny.playAttackClip();
+        h.assertTrue(jenny.actionClip().equals("attack0"), "the swings cycle through three clips, got " + jenny.actionClip());
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(jenny.actionClip().isEmpty(), "a swing clip clears by itself"))
+                .thenExecute(() -> {
+                    var zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(8, 1, 11));
+                    zombie.setNoAi(true);
+                    zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+                })
+                .thenWaitUntil(() -> h.assertTrue(jenny.actionClip().startsWith("attack") || jenny.actionClip().equals("bowcharge"), "she swings or draws her bow at a hostile mob"))
+                .thenSucceed();
+    }
+
+    private static void goHomePearl(GameTestHelper h) {
+        GirlEntity jenny = spawn(h, GirlType.JENNY, 4, 4);
+        ServerPlayer player = levelPlayer(h, jenny);
+        jenny.setOwner(player.getUUID());
+        jenny.performAction(player, "sethome");
+        Vec3 home = jenny.position();
+        jenny.teleportTo(home.x + 6.0, home.y, home.z + 6.0);
+        jenny.performAction(player, "gohome");
+        h.assertTrue(jenny.inScene() && !jenny.hasOwner(), "she throws her pearl first and stops following");
+        h.assertTrue(jenny.position().distanceToSqr(home) > 20.0, "she has not left yet");
+        h.succeedWhen(() -> h.assertTrue(!jenny.inScene() && jenny.position().distanceToSqr(home) < 2.0, "after the throw she is home"));
+    }
+
+    private static void ownWardrobe(GameTestHelper h) {
+        ServerPlayer owner = h.makeMockServerPlayerInLevel();
+        ServerPlayer other = h.makeMockServerPlayerInLevel();
+        Vec3 start = h.absoluteVec(new Vec3(8.5, 1.0, 8.5));
+        owner.setPos(start.x, start.y, start.z);
+        other.setPos(start.x + 1.0, start.y, start.z);
+        PlayerForms.transform(owner, GirlType.ELLIE);
+        GirlEntity proxy = PlayerForms.proxyOf(owner);
+        proxy.applyWardrobe(other, "Head2");
+        h.assertTrue(proxy.hiddenBones().isEmpty(), "somebody else cannot edit a transformed player's character");
+        proxy.applyWardrobe(owner, "Head2,armL");
+        h.assertTrue(proxy.hiddenBones().equals("Head2,armL"), "the transformed player can, without the wand, got " + proxy.hiddenBones());
+        PlayerForms.revert(owner);
+        h.succeed();
+    }
+
+    private static void galathStandsUp(GameTestHelper h) {
+        GirlEntity galath = spawn(h, GirlType.GALATH, 8, 8);
+        galath.galathBrain().knockOut(null);
+        h.assertTrue(galath.isParalyzed(), "knocked out");
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(galath.galathBrain().state() == com.trolmastercard.sexmod.galath.GalathBrain.State.KNOCKED_GROUND, "she lands"))
+                .thenWaitUntil(() -> h.assertTrue(galath.galathBrain().state() == com.trolmastercard.sexmod.galath.GalathBrain.State.STAND_UP, "after the minute is up she starts to get up"))
+                .thenWaitUntil(() -> h.assertTrue(!galath.isParalyzed(), "and is on her feet again"))
+                .thenExecute(() -> {
+                    h.assertTrue(galath.getHealth() >= galath.getMaxHealth() * 0.6F - 0.01F, "with most of her health back, got " + galath.getHealth());
+                    h.assertTrue(galath.galathBrain().state() == com.trolmastercard.sexmod.galath.GalathBrain.State.IDLE && !galath.hasOwner(), "free and wild again");
+                    h.assertTrue(!galath.galathBrain().canSurrender(), "too late to take her surrender");
+                })
+                .thenSucceed();
     }
 }

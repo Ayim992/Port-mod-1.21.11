@@ -158,7 +158,7 @@ public final class GalathBrain {
     private boolean tickMaster(ServerLevel level) {
         if (this.galath.inScene() && !this.galath.isFlightRide()) return false;
         Player owner = this.galath.getOwnerPlayer();
-        if (owner == null || owner.isSpectator()) {
+        if (owner == null) {
             if (++this.ownerGone > OWNER_GONE_TICKS) {
                 this.deSummon();
                 return true;

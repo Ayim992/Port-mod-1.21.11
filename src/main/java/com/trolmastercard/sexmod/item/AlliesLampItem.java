@@ -104,6 +104,14 @@ public class AlliesLampItem extends Item {
     }
 
     @Override
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display,
+            java.util.function.Consumer<Component> builder, net.minecraft.world.item.TooltipFlag flag) {
+        int left = MAX_USES - uses(stack);
+        builder.accept(Component.translatable(left <= 0 ? "item.sexmod.allies_lamp.wishes.none" : left == 1 ? "item.sexmod.allies_lamp.wishes.one" : "item.sexmod.allies_lamp.wishes.many", left)
+                .withStyle(net.minecraft.ChatFormatting.GRAY));
+    }
+
+    @Override
     public boolean isFoil(ItemStack stack) {
         return uses(stack) < MAX_USES;
     }

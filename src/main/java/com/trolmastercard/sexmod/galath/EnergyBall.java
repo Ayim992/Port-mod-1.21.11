@@ -1,6 +1,8 @@
 package com.trolmastercard.sexmod.galath;
 
 import com.trolmastercard.sexmod.GirlEntity;
+import com.trolmastercard.sexmod.Main;
+import net.minecraft.core.BlockPos;
 import java.util.UUID;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -129,7 +131,19 @@ public class EnergyBall extends Projectile {
             return;
         }
         level.explode(this, this.getX(), this.getY(), this.getZ(), 2.0F, Level.ExplosionInteraction.NONE);
+        scorch(level, landing);
         this.discard();
+    }
+
+    /** A few flames of the inert kind where the ball burst on the ground: they set things alight but never spread. */
+    private static void scorch(ServerLevel level, Vec3 at) {
+        BlockPos center = BlockPos.containing(at);
+        for (int attempt = 0; attempt < 6; attempt++) {
+            BlockPos pos = center.offset(level.getRandom().nextInt(5) - 2, level.getRandom().nextInt(2) - 1, level.getRandom().nextInt(5) - 2);
+            if (level.getBlockState(pos).isAir() && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), net.minecraft.core.Direction.UP)) {
+                level.setBlockAndUpdate(pos, Main.INERT_FIRE.get().defaultBlockState());
+            }
+        }
     }
 
     @Override

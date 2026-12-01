@@ -57,6 +57,7 @@ public final class CompanionGoals {
         @Override
         public void stop() {
             this.owner = null;
+            this.girl.setSprinting(false);
             this.girl.getNavigation().stop();
         }
 
@@ -68,6 +69,7 @@ public final class CompanionGoals {
             this.recalc = 10;
             double distance = Math.sqrt(this.girl.distanceToSqr(this.owner));
             double speed = (this.owner.isSprinting() ? 1.3 : 1.0) + Math.floor(distance / 5.0) * 0.2;
+            this.girl.setSprinting(speed > 1.25);
             if (this.girl.isInWater()) speed *= 1.5;
             boolean moving = this.girl.getNavigation().moveTo(this.owner, speed);
             if (distance > 24.0 || (!moving && distance > 12.0)) this.teleportNearOwner();
@@ -154,6 +156,7 @@ public final class CompanionGoals {
         public void stop() {
             this.girl.setTarget(null);
             this.target = null;
+            if ("bowcharge".equals(this.girl.actionClip())) this.girl.setActionClip("");
             this.girl.getNavigation().stop();
         }
 
@@ -169,12 +172,15 @@ public final class CompanionGoals {
                 if (--this.attackTimer <= 0) {
                     this.attackTimer = 20;
                     this.girl.swing(InteractionHand.MAIN_HAND);
+                    this.girl.playAttackClip();
                     this.girl.doHurtTarget(level, victim);
                 }
             } else if (!bow.isEmpty() && distance > 6.0 && this.girl.hasLineOfSight(victim)) {
                 this.girl.getNavigation().stop();
+                if (this.bowTimer == 0) this.girl.setActionClip("bowcharge");
                 if (++this.bowTimer >= 32) {
                     this.bowTimer = -20;
+                    this.girl.setActionClip("");
                     this.shoot(level, victim, bow);
                 }
             } else {

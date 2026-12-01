@@ -25,6 +25,8 @@ import org.jspecify.annotations.Nullable;
 public final class ClientSetup {
     private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(Main.id("main"));
     private static final KeyMapping ADVANCE = new KeyMapping("key.sexmod.advance", InputConstants.Type.KEYSYM, InputConstants.KEY_G, CATEGORY);
+    /** While transformed: the wardrobe for the player's own character (the original's "open character customisation menu", L). */
+    private static final KeyMapping WARDROBE = new KeyMapping("key.sexmod.wardrobe", InputConstants.Type.KEYSYM, InputConstants.KEY_L, CATEGORY);
 
     /** Camera mode to restore once the player leaves a scene; null while not in one. */
     private static @Nullable CameraType cameraBeforeScene;
@@ -55,6 +57,7 @@ public final class ClientSetup {
         @SubscribeEvent
         public static void registerKeys(RegisterKeyMappingsEvent event) {
             event.register(ADVANCE);
+            event.register(WARDROBE);
         }
 
         @SubscribeEvent
@@ -72,6 +75,18 @@ public final class ClientSetup {
             if (event.getNewScreen() instanceof TitleScreen && !AgeGateScreen.isConfirmed()) {
                 event.setNewScreen(new AgeGateScreen(event.getNewScreen()));
             }
+        }
+
+        /** Girl wand, left click on a character: copies her wardrobe code to the clipboard (the original's "code$parts"). */
+        @SubscribeEvent
+        public static void wandCopy(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
+            Minecraft client = Minecraft.getInstance();
+            if (!event.isAttack() || client.player == null || !client.player.getMainHandItem().is(Main.GIRL_WAND.get())) return;
+            if (!(client.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit) || !(hit.getEntity() instanceof GirlEntity girl)) return;
+            client.keyboardHandler.setClipboard(com.trolmastercard.sexmod.WardrobeCode.format(girl.girlType(), girl.hiddenBones()));
+            client.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("msg.sexmod.wand_copied", girl.getDisplayName()), true);
+            event.setSwingHand(false);
+            event.setCanceled(true);
         }
 
         /** During a scene the player is only a camera, so no first-person hand or held item. */
@@ -102,6 +117,15 @@ public final class ClientSetup {
             }
             while (ADVANCE.consumeClick()) {
                 if (inScene) ClientPacketDistributor.sendToServer(AdvancePayload.INSTANCE);
+            }
+            while (WARDROBE.consumeClick()) {
+                if (client.player == null || client.level == null || client.screen != null) continue;
+                for (net.minecraft.world.entity.Entity entity : client.level.entitiesForRendering()) {
+                    if (entity instanceof GirlEntity girl && girl.isPlayerForm() && client.player.getUUID().equals(girl.getOwnerId())) {
+                        client.setScreen(new WardrobeScreen(girl));
+                        break;
+                    }
+                }
             }
         }
     }

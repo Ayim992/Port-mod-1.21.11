@@ -151,6 +151,10 @@ public final class ClientTestDriver {
             buildGalathSteps();
             return;
         }
+        if ("companion".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildCompanionSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -195,7 +199,7 @@ public final class ClientTestDriver {
         STEPS.add(new Step(5, "look at her", mc -> command(mc, "tp @s -2 -60 0 180 5")));
         STEPS.add(new Step(50, "shot armor", mc -> shot(mc, "08_armored_jenny")));
         // every character's first partner scene, first person then third person
-        String[][] scenes = {{"ELLIE", "missionary"}, {"BIA", "anal"}, {"BEE", "sex"}, {"ALLIE", null}, {"LUNA", "headpat"}, {"SLIME", "doggy"}, {"GALATH", "bed"}};
+        String[][] scenes = {{"ELLIE", "missionary"}, {"BIA", "anal"}, {"BEE", "sex"}, {"ALLIE", null}, {"LUNA", "headpat"}, {"SLIME", "doggy"}};   // Galath's scenes are only offered to her master: see the "galath" mode
         int index = 6;
         for (String[] scene : scenes) {
             GirlType type = GirlType.valueOf(scene[0]);
@@ -270,7 +274,11 @@ public final class ClientTestDriver {
 
     /** Turns the local player's camera towards Galath's chest (the client owns the camera, so no command is needed). */
     private static void faceGalath(Minecraft mc) {
-        GirlEntity galath = find(mc, GirlType.GALATH);
+        faceGirl(mc, GirlType.GALATH);
+    }
+
+    private static void faceGirl(Minecraft mc, GirlType type) {
+        GirlEntity galath = find(mc, type);
         if (galath == null) return;
         var eye = mc.player.getEyePosition();
         var target = galath.position().add(0.0, galath.getBbHeight() * 0.6, 0.0);
@@ -298,6 +306,13 @@ public final class ClientTestDriver {
         }));
         STEPS.add(new Step(3, "summon wild galath", mc -> command(mc, "summon sexmod:galath 0 -60 -9 {Rotation:[0f,0f]}")));
         STEPS.add(new Step(40, "wild idle", mc -> shot(mc, "g00_wild_idle")));
+        STEPS.add(new Step(5, "close to her", mc -> command(mc, "tp @s 0 -60 -5 180 0")));
+        STEPS.add(new Step(10, "face", ClientTestDriver::faceGalath));
+        STEPS.add(new Step(10, "futa a", mc -> shot(mc, "g00d_futa_a")));
+        STEPS.add(new Step(10, "futa b", mc -> shot(mc, "g00e_futa_b")));
+        STEPS.add(new Step(5, "futa off", mc -> command(mc, "futa false")));
+        STEPS.add(new Step(15, "futa off shot", mc -> shot(mc, "g00f_futa_off")));
+        STEPS.add(new Step(5, "futa on", mc -> command(mc, "futa true")));
         STEPS.add(new Step(5, "behind her", mc -> command(mc, "tp @s 0 -60 -13 0 0")));
         STEPS.add(new Step(30, "wild back", mc -> shot(mc, "g00b_wild_back")));
         STEPS.add(new Step(5, "side", mc -> command(mc, "tp @s 7 -60 -9 90 0")));
@@ -418,6 +433,45 @@ public final class ClientTestDriver {
         STEPS.add(new Step(5, "quit", mc -> mc.stop()));
     }
 
+
+    private static String ownerTag(Minecraft mc) {
+        int[] id = net.minecraft.core.UUIDUtil.uuidToIntArray(mc.player.getUUID());
+        return "Owner:[I;" + id[0] + "," + id[1] + "," + id[2] + "," + id[3] + "]";
+    }
+
+    private static void buildCompanionSteps() {
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "gamerule send_command_feedback false");
+            command(mc, "difficulty easy");
+            command(mc, "time set noon");
+            command(mc, "weather clear");
+            command(mc, "tp @s 0 -60 0 180 5");
+        }));
+        STEPS.add(new Step(3, "downed jenny", mc -> command(mc, "summon sexmod:jenny -3 -60 -6 {" + ownerTag(mc) + ",Downed:1b,Health:1f,Rotation:[0f,0f]}")));
+        STEPS.add(new Step(3, "ellie", mc -> command(mc, "summon sexmod:ellie 3 -60 -6 {" + ownerTag(mc) + ",Rotation:[0f,0f]}")));
+        STEPS.add(new Step(40, "downed shot", mc -> shot(mc, "c0_downed_jenny")));
+        STEPS.add(new Step(3, "zombie", mc -> command(mc, "summon minecraft:zombie 3 -60 -9 {NoAI:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",count:1}]}")));
+        for (int i = 0; i < 6; i++) {
+            final int n = i;
+            STEPS.add(new Step(7, "fight watch " + i, mc -> {
+                GirlEntity ellie = find(mc, GirlType.ELLIE);
+                System.out.println("[clienttest] ellie clip=" + (ellie == null ? "?" : ellie.actionClip()) + " sprint=" + (ellie != null && ellie.isSprinting()));
+                shot(mc, "c1_ellie_fight_" + n);
+            }));
+        }
+        STEPS.add(new Step(60, "wait for the fight", mc -> {}));
+        STEPS.add(new Step(5, "go home", mc -> act(mc, GirlType.ELLIE, "gohome")));
+        STEPS.add(new Step(25, "pearl", mc -> {
+            GirlEntity ellie = find(mc, GirlType.ELLIE);
+            System.out.println("[clienttest] after gohome ellie animation=" + (ellie == null ? "gone" : ellie.getAnimation()));
+            shot(mc, "c2_throw_pearl");
+        }));
+        STEPS.add(new Step(5, "armored jenny", mc -> command(mc, "summon sexmod:jenny 0 -60 -3 {NoAI:1b,Rotation:[0f,0f],Items:[{Slot:0b,id:\"minecraft:diamond_sword\",count:1},{Slot:2b,id:\"minecraft:iron_helmet\",count:1},{Slot:3b,id:\"minecraft:iron_chestplate\",count:1},{Slot:4b,id:\"minecraft:golden_leggings\",count:1},{Slot:5b,id:\"minecraft:leather_boots\",count:1}]}")));
+        STEPS.add(new Step(5, "look", mc -> command(mc, "tp @s 0 -60 0 180 5")));
+        STEPS.add(new Step(40, "shot armor", mc -> shot(mc, "c3_armored_jenny")));
+        STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
+
     private static void buildWardrobeSteps() {
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
@@ -439,6 +493,33 @@ public final class ClientTestDriver {
             System.out.println("[clienttest] client sees hiddenBones=" + (girl == null ? "?" : girl.hiddenBones()));
             shot(mc, "w1_after");
         }));
+        STEPS.add(new Step(5, "close", mc -> mc.setScreen(null)));
+        STEPS.add(new Step(5, "stand close", mc -> command(mc, "tp @s 0 -60 -2 180 0")));
+        STEPS.add(new Step(10, "aim at her", mc -> faceGirl(mc, GirlType.JENNY)));
+        STEPS.add(new Step(5, "left click with the wand", mc -> {
+            System.out.println("[clienttest] crosshair=" + mc.hitResult + " holding wand=" + mc.player.getMainHandItem().is(Main.GIRL_WAND.get()));
+            mc.keyboardHandler.setClipboard("(untouched)");
+            net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.MOUSE.getOrCreate(0));
+        }));
+        STEPS.add(new Step(10, "clipboard", mc -> System.out.println("[clienttest] clipboard after wand click: " + mc.keyboardHandler.getClipboard())));
+        STEPS.add(new Step(5, "paste", mc -> {
+            mc.keyboardHandler.setClipboard("jenny$Head2,armL,notABone");
+            GirlEntity jenny = find(mc, GirlType.JENNY);
+            var screen = new com.trolmastercard.sexmod.client.WardrobeScreen(jenny);
+            mc.setScreen(screen);
+            screen.paste();
+            System.out.println("[clienttest] pasted bones: " + screen.hiddenBones());
+            mc.keyboardHandler.setClipboard("ellie$Head2");
+            screen.paste();
+            System.out.println("[clienttest] after a code for another character: " + screen.hiddenBones());
+        }));
+        STEPS.add(new Step(10, "shot paste", mc -> shot(mc, "w2_wardrobe_paste")));
+        STEPS.add(new Step(5, "close", mc -> mc.setScreen(null)));
+        STEPS.add(new Step(5, "fire", mc -> command(mc, "setblock 2 -60 -3 sexmod:fire")));
+        STEPS.add(new Step(5, "fire 2", mc -> command(mc, "setblock 1 -60 -3 sexmod:fire")));
+        STEPS.add(new Step(10, "look at the fire", mc -> command(mc, "tp @s 0 -60 -1 200 25")));
+        STEPS.add(new Step(10, "shot fire", mc -> shot(mc, "w3_inert_fire")));
+        STEPS.add(new Step(150, "fire should be gone", mc -> System.out.println("[clienttest] fire block now: " + mc.level.getBlockState(new net.minecraft.core.BlockPos(2, -60, -3)))));
         STEPS.add(new Step(10, "quit", mc -> mc.stop()));
     }
 

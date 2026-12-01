@@ -2,11 +2,13 @@ package com.trolmastercard.sexmod.client;
 
 import com.trolmastercard.sexmod.GirlEntity;
 import com.trolmastercard.sexmod.SetBonesPayload;
+import com.trolmastercard.sexmod.WardrobeCode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -22,11 +24,17 @@ public class WardrobeScreen extends Screen {
     private String filter = "";
     private int page;
     private int pageSize = 10;
+    private Component status = Component.empty();
 
     public WardrobeScreen(GirlEntity girl) {
         super(Component.translatable("gui.sexmod.wardrobe.title", girl.getDisplayName()));
         this.girl = girl;
         this.hidden.addAll(Arrays.stream(girl.hiddenBones().split(",")).filter(name -> !name.isEmpty()).toList());
+    }
+
+    /** The bones currently ticked as hidden (not yet applied). */
+    public Set<String> hiddenBones() {
+        return this.hidden;
     }
 
     private List<String> visibleBones() {
@@ -38,7 +46,7 @@ public class WardrobeScreen extends Screen {
     @Override
     protected void init() {
         int x = this.width / 2 - 120;
-        this.search = new EditBox(this.font, x, 32, 240, 18, Component.translatable("gui.sexmod.wardrobe.search"));
+        this.search = new EditBox(this.font, x, 32, 150, 18, Component.translatable("gui.sexmod.wardrobe.search"));
         this.search.setValue(this.filter);
         this.search.setResponder(value -> {
             this.filter = value.toLowerCase();
@@ -46,13 +54,46 @@ public class WardrobeScreen extends Screen {
             this.rebuild();
         });
         this.addRenderableWidget(this.search);
+        this.addCodeButtons();
         this.rebuildList();
     }
 
     private void rebuild() {
         this.clearWidgets();
         this.addRenderableWidget(this.search);
+        this.addCodeButtons();
         this.rebuildList();
+    }
+
+    /** Copy and paste of the clipboard code (the original's "code$parts"). */
+    private void addCodeButtons() {
+        int x = this.width / 2 - 120;
+        this.addRenderableWidget(Button.builder(Component.translatable("gui.sexmod.wardrobe.copy"), b -> this.copy()).bounds(x + 154, 31, 42, 20).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("gui.sexmod.wardrobe.paste"), b -> this.paste()).bounds(x + 198, 31, 42, 20).build());
+    }
+
+    public void copy() {
+        Minecraft.getInstance().keyboardHandler.setClipboard(WardrobeCode.format(this.girl.girlType(), String.join(",", this.hidden.stream().sorted().toList())));
+        this.status = Component.translatable("msg.sexmod.wand_copied", this.girl.getDisplayName());
+    }
+
+    public void paste() {
+        WardrobeCode.Parsed parsed = WardrobeCode.parse(Minecraft.getInstance().keyboardHandler.getClipboard());
+        if (parsed == null) {
+            this.status = Component.translatable("msg.sexmod.wand_bad_code");
+            return;
+        }
+        if (parsed.type() != null && parsed.type() != this.girl.girlType()) {
+            this.status = Component.translatable("msg.sexmod.wand_other_character", parsed.type().id);
+            return;
+        }
+        Set<String> known = new HashSet<>(BoneCatalog.bones(this.girl.girlType()));
+        this.hidden.clear();
+        for (String bone : parsed.bones()) {
+            if (known.isEmpty() || known.contains(bone)) this.hidden.add(bone);
+        }
+        this.status = Component.translatable("msg.sexmod.wand_pasted", this.hidden.size());
+        this.rebuild();
     }
 
     private void rebuildList() {
@@ -90,6 +131,7 @@ public class WardrobeScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(this.font, this.title, this.width / 2, 14, 0xFFFFFFFF);
+        graphics.drawCenteredString(this.font, this.status, this.width / 2, 23, 0xFFA0FFA0);
         if (BoneCatalog.bones(this.girl.girlType()).isEmpty()) {
             graphics.drawCenteredString(this.font, Component.translatable("gui.sexmod.wardrobe.empty"), this.width / 2, 80, 0xFFFF8080);
         }

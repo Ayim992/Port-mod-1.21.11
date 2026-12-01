@@ -28,11 +28,12 @@ public class ActionScreen extends Screen {
         for (GirlActions.Action action : GirlActions.forType(girl.girlType())) {
             // Galath: the ground scenes only when she is standing; in the air only the ride.
             if (realGalath && !girl.galathBrain().grounded() && !GirlActions.RIDE.equals(action.id())) continue;
+            if (!realGalath && GirlActions.RIDE.equals(action.id())) continue; // only a real Galath carries her master
             Component name = Component.translatable(action.translationKey());
             this.options.add(new Option(action.id(), action.cost() == null ? name
                     : Component.translatable("gui.sexmod.cost", name, action.count(), new ItemStack(action.cost()).getHoverName())));
         }
-        if (girl.girlType().follower && !girl.isPlayerForm() && !girl.isGalath()) {
+        if (girl.girlType().follower && !girl.isPlayerForm() && !girl.isGalath() && (girl.girlType() != com.trolmastercard.sexmod.GirlType.BEE || girl.isTamed())) {
             var me = net.minecraft.client.Minecraft.getInstance().player;
             boolean mine = me != null && me.getUUID().equals(girl.getOwnerId());
             if (!girl.hasOwner()) {

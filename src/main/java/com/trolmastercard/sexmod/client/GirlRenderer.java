@@ -4,6 +4,7 @@ import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.renderer.base.BoneSnapshots;
 import software.bernie.geckolib.renderer.base.GeoRenderState;
 import software.bernie.geckolib.renderer.base.RenderPassInfo;
+import com.trolmastercard.sexmod.Config;
 import com.trolmastercard.sexmod.GirlEntity;
 import com.trolmastercard.sexmod.GirlType;
 import net.minecraft.client.Minecraft;
@@ -18,12 +19,13 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
     /** Prop rigs that the original mod only showed during specific actions. */
     private GirlType catalogType;
     private static final String[] HIDDEN_BONES = {"items", "coin", "bedSlimeLayer"};
+    private static final String[] FUTA_BONES = {"futa", "futaBallLR", "futaBallLL", "futaCock", "cockParticles", "futaCockTip", "futaCockTipDirHelp"};
 
     public GirlRenderer(EntityRendererProvider.Context context, GirlType type) {
         super(context, new GirlGeoModel(type));
         this.withRenderLayer(PartnerSkinLayer::new);
         this.withRenderLayer(ArmorLayer::new);
-        this.withRenderLayer(layerRenderer -> new software.bernie.geckolib.renderer.layer.builtin.ItemInHandGeoLayer<>(layerRenderer, "weapon", "offhand"));
+        this.withRenderLayer(HandItemsLayer::new);
     }
 
     @Override
@@ -84,6 +86,10 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
         // Armor overlays: drawn by ArmorLayer for the pieces she wears; skipped in the main pass.
         for (String bone : renderPassInfo.model().boneLookup().get().keySet()) {
             if (bone.startsWith("armor")) snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));
+        }
+        // Galath's futa bones: drawn unless this client turned /futa off.
+        if (this.catalogType == GirlType.GALATH && !Config.FUTA.get()) {
+            for (String bone : FUTA_BONES) snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));
         }
         // Without a partner the built-in player rig stays hidden; with one, PartnerSkinLayer draws it.
         if (!renderPassInfo.renderState().hasGeckolibData(PartnerSkinLayer.SKIN)) {

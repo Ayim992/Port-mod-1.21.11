@@ -65,6 +65,8 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private static final EntityDataAccessor<Boolean> PARALYZED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> FLIGHT_RIDE = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> BOOST_CHARGES = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.INT);
+    /** The bee's "horny flag": she is tamed (and may follow, have a home and keep a chest) once a scene with her has gone her way. */
+    private static final EntityDataAccessor<Boolean> TAMED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> PLAYER_FORM = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> SUMMON_FIRST = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final double MAX_ACTION_DISTANCE_SQ = 8.0 * 8.0;
@@ -100,6 +102,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     /** Allie only: 0 not summoned, 1 intro playing, 2 waiting for the wish, 3 vanishing. */
     private int summonStage;
     private int summonTicks;
+    private int actionClipTicks;
+    private int nextAttack;
+    /** The roll after a bee scene; replaceable so tests can decide it. */
+    public java.util.function.BooleanSupplier tameRoll = () -> this.random.nextBoolean();
+    /** Bee: ticks into the afterglow after a scene (heart or angry particles, and the roll that tames her). */
+    private int afterglow;
     private int vanishTimer = -1;
     private boolean sandSummon;
     private int usesAtSummon;
@@ -209,6 +217,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         builder.define(PARALYZED, false);
         builder.define(FLIGHT_RIDE, false);
         builder.define(BOOST_CHARGES, 0);
+        builder.define(TAMED, false);
         builder.define(HIDDEN_BONES, "");
     }
 
@@ -305,6 +314,20 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.entityData.set(ACTION_SEQ, this.actionSeq() + 1);
     }
 
+    /** A timed action clip: it clears by itself after the given number of ticks. */
+    public void setActionClip(String clip, int ticks) {
+        this.setActionClip(clip);
+        this.actionClipTicks = ticks;
+    }
+
+    /** Melee swings cycle through attack0, attack1 and attack2 (the original's nextAttack counter). */
+    public void playAttackClip() {
+        String clip = "attack" + this.nextAttack;
+        this.nextAttack = (this.nextAttack + 1) % 3;
+        AnimationIndex.Clip info = AnimationIndex.get(this.girlType).clip(clip);
+        if (info != null) this.setActionClip(clip, Math.max(4, Math.round(info.seconds() * 20.0F)));
+    }
+
     public boolean isParalyzed() {
         return this.entityData.get(PARALYZED);
     }
@@ -320,6 +343,15 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     public void setFlightRide(boolean ride) {
         this.entityData.set(FLIGHT_RIDE, ride);
+    }
+
+    /** The bee only: tamed by the roll after a scene (a bee that already has an owner counts as tamed). */
+    public boolean isTamed() {
+        return this.entityData.get(TAMED) || this.hasOwner();
+    }
+
+    public void setTamed(boolean tamed) {
+        this.entityData.set(TAMED, tamed);
     }
 
     /** Galath's boost pips while she is being ridden (0 to 3). */
@@ -338,8 +370,10 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     /** Server: apply a wardrobe change from a player holding the girl wand within reach. */
     public void applyWardrobe(Player player, String hidden) {
+        // A transformed player edits their own character from the wardrobe key, no wand needed.
+        boolean ownForm = this.isPlayerForm() && player.getUUID().equals(this.getOwnerId());
         boolean holdsWand = player.getMainHandItem().is(Main.GIRL_WAND.get()) || player.getOffhandItem().is(Main.GIRL_WAND.get());
-        if (!holdsWand || player.distanceToSqr(this) > 64.0) return;
+        if (!ownForm && (!holdsWand || player.distanceToSqr(this) > 64.0)) return;
         if (this.hasOwner() && !player.getUUID().equals(this.getOwnerId())) return;
         String clean = hidden.replaceAll("[^A-Za-z0-9_,]", "");
         this.entityData.set(HIDDEN_BONES, clean.length() > 7000 ? clean.substring(0, 7000) : clean);
@@ -436,8 +470,8 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         if (this.girlType == GirlType.ALLIE && (this.summonStage != 2 || !player.getUUID().equals(this.getOwnerId()))) return;
         boolean realGalath = this.isGalath() && !this.isPlayerForm();
         if (realGalath && (!player.getUUID().equals(this.getOwnerId()) || this.isParalyzed() || this.isFlightRide() || this.galathBrain().immobile())) return;
-        if (realGalath && GirlActions.RIDE.equals(actionId)) {
-            this.galathBrain().startRide(player);
+        if (GirlActions.RIDE.equals(actionId)) {
+            if (realGalath) this.galathBrain().startRide(player);
             return;
         }
         if (this.isPlayerForm()) {
@@ -596,6 +630,9 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     /** Follow / stop following / home / equipment. Returns true when the id was one of those. */
     private boolean performCompanionAction(ServerPlayer player, String actionId) {
+        boolean companionAction = actionId.equals(GirlActions.FOLLOW) || actionId.equals(GirlActions.UNFOLLOW) || actionId.equals(GirlActions.SET_HOME)
+                || actionId.equals(GirlActions.GO_HOME) || actionId.equals(GirlActions.STORAGE) || actionId.equals(GirlActions.EQUIPMENT);
+        if (companionAction && this.girlType == GirlType.BEE && !this.isTamed()) return true; // she has to like you first
         switch (actionId) {
             case GirlActions.FOLLOW -> {
                 if (this.hasOwner()) return true;
@@ -617,11 +654,20 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             case GirlActions.GO_HOME -> {
                 if (this.hasOwner() && !player.getUUID().equals(this.getOwnerId())) return true;
                 this.setOwner(null);
-                if (this.home != null) {
+                this.sayEvent(GirlDialogue.Event.GO_HOME);
+                Runnable leave = () -> {
+                    if (this.home == null) return;
                     this.level().playSound(null, this.blockPosition(), net.minecraft.sounds.SoundEvents.ENDER_PEARL_THROW, net.minecraft.sounds.SoundSource.NEUTRAL, 1.0F, 1.0F);
                     this.teleportTo(this.home.getX() + 0.5, this.home.getY(), this.home.getZ() + 0.5);
+                };
+                AnimationIndex pearls = AnimationIndex.get(this.girlType);
+                String throwClip = pearls.has("throwpearl") ? "throwpearl" : pearls.has("throw_pearl") ? "throw_pearl" : null;
+                if (throwClip != null && !this.inScene()) {
+                    // She throws a pearl first, and is gone when the throw ends.
+                    this.beginScript("gohome", java.util.List.of(throwClip), leave);
+                } else {
+                    leave.run();
                 }
-                this.sayEvent(GirlDialogue.Event.GO_HOME);
             }
             case GirlActions.STORAGE -> {
                 if (!this.girlType.storage || !player.getUUID().equals(this.getOwnerId())) return true;
@@ -676,7 +722,9 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.tickAllie();
         this.tickBedWalk();
         this.tickWild();
+        if (this.girlType == GirlType.BEE) this.tickAfterglow();
         if (this.galathBrain != null) this.galathBrain.tick();
+        if (this.actionClipTicks > 0 && --this.actionClipTicks == 0 && this.galathBrain == null) this.setActionClip("");
         if (this.scene == null) {
             // Scenes are not saved, but riding is: after a reload the partner would stay mounted
             // on a character that walks around. Drop them (a flight ride is the exception), and clear any stale clip.
@@ -763,6 +811,24 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             }
         }
         if (this.girlType == GirlType.SLIME) this.tickSlime();
+    }
+
+    /**
+     * The bee's afterglow after a scene (the original's doParticleStuff): sparkles, then at tick 200 a coin flip decides whether
+     * she takes to you (hearts, and from then on she can follow, have a home and keep a chest) or not (angry villager particles).
+     */
+    private void tickAfterglow() {
+        if (this.afterglow <= 0 || !(this.level() instanceof ServerLevel server)) return;
+        int state = this.afterglow++;
+        if (state < 200) {
+            if (state < 40 && this.isTamed()) server.sendParticles(ParticleTypes.HEART, this.getX(), this.getY() + 1.0, this.getZ(), 1, 0.4, 0.4, 0.4, 0.0);
+            if (state % 4 == 0) server.sendParticles(ParticleTypes.WITCH, this.getX(), this.getY() + 1.0, this.getZ(), 2, 0.4, 0.4, 0.4, 0.0);
+        } else if (state == 200 && !this.isTamed()) {
+            this.setTamed(this.tameRoll.getAsBoolean());
+        } else if (state > 200 && state % 4 == 0) {
+            server.sendParticles(this.isTamed() ? ParticleTypes.HEART : ParticleTypes.ANGRY_VILLAGER, this.getX(), this.getY() + 1.0, this.getZ(), 1, 0.4, 0.4, 0.4, 0.0);
+        }
+        if (state >= 250) this.afterglow = 0;
     }
 
     private void tickSlime() {
@@ -889,6 +955,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.ejectPassengers();
         this.setAnimation("");
         if (this.girlType == GirlType.ALLIE) this.allieSceneEnded(ended);
+        if (this.girlType == GirlType.BEE && ended != null && ended.partner()) this.afterglow = 1;
         if (this.girlType == GirlType.SLIME && ended != null && ended.partner() && this.isPregnant()) {
             this.birthTimer = 2400;
             this.slimeProgress = 0;
@@ -1080,6 +1147,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         output.putInt("BirthTimer", this.birthTimer);
         output.putInt("HornyTimer", this.hornyTimer);
         if (this.isParalyzed()) output.putBoolean("Paralyzed", true);
+        if (this.entityData.get(TAMED)) output.putBoolean("Tamed", true);
         net.minecraft.world.ContainerHelper.saveAllItems(output, this.inventory.getItems());
         if (this.girlType.storage) net.minecraft.world.ContainerHelper.saveAllItems(output.child("Storage"), this.storage.getItems());
     }
@@ -1095,6 +1163,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.slimeProgress = input.getIntOr("SlimeProgress", 0);
         this.birthTimer = input.getIntOr("BirthTimer", 0);
         this.hornyTimer = input.getIntOr("HornyTimer", 3200);
+        this.setTamed(input.getBooleanOr("Tamed", false));
         if (this.galathBrain != null && input.getBooleanOr("Paralyzed", false) && !this.hasOwner()) {
             this.setParalyzed(true);
             this.galathBrain.restoreParalysis();
@@ -1112,6 +1181,22 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     private int observedSeq = -1;
     private int observedActionSeq = -1;
+
+    /** A companion's clip outside scenes: a sword swing or bow draw, the downed pose, crouching under low ceilings, running or walking. */
+    private String companionClip(boolean moving, AnimationIndex index) {
+        String forced = this.actionClip();
+        if (!forced.isEmpty() && index.has(forced)) return forced;
+        if (this.isDowned() && index.has("downed")) return "downed";
+        if (this.girlType == GirlType.ELLIE && this.isBedBlocked() && index.has("crouchwalk")) return moving ? "crouchwalk" : "crouchidle";
+        if (moving) return this.isSprinting() && index.has("run") ? "run" : index.has("walk") ? "walk" : "idle";
+        return index.has("idle") ? "idle" : "null";
+    }
+
+    /** The original's isBedBlocked: a block two above her feet (a low ceiling) makes Ellie crouch. */
+    public boolean isBedBlocked() {
+        BlockPos above = this.blockPosition().above(2);
+        return !this.level().getBlockState(above).getCollisionShape(this.level(), above).isEmpty();
+    }
 
     /** Galath's clip outside scenes: a forced action clip, the ride, flying idle, or the ground walk. */
     private String galathClip(boolean moving, AnimationIndex index) {
@@ -1138,6 +1223,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
                     clipName = this.entityData.get(SUMMON_FIRST) ? "summon_wait" : "summon_normal_wait";
                 } else if (this.girlType == GirlType.GALATH) {
                     clipName = this.galathClip(test.isMoving(), index);
+                    if (clipName.equals(this.actionClip()) && this.observedActionSeq != this.actionSeq()) {
+                        this.observedActionSeq = this.actionSeq();
+                        test.controller().reset();
+                    }
+                } else if (this.girlType.companion) {
+                    clipName = this.companionClip(test.isMoving(), index);
                     if (clipName.equals(this.actionClip()) && this.observedActionSeq != this.actionSeq()) {
                         this.observedActionSeq = this.actionSeq();
                         test.controller().reset();

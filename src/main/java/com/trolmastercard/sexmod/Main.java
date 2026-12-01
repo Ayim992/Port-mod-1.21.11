@@ -33,6 +33,13 @@ public class Main {
 
     public static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, MODID);
+    public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MODID);
+
+    /** The original's inert fire (sexmod:fire): flames that never spread or burn anything. */
+    public static final net.neoforged.neoforge.registries.DeferredBlock<com.trolmastercard.sexmod.block.InertFireBlock> INERT_FIRE = BLOCKS.registerBlock("fire",
+            com.trolmastercard.sexmod.block.InertFireBlock::new,
+            net.minecraft.world.level.block.state.BlockBehaviour.Properties.of().replaceable().noCollision().instabreak().lightLevel(state -> 15)
+                    .sound(net.minecraft.world.level.block.SoundType.WOOL).pushReaction(net.minecraft.world.level.material.PushReaction.DESTROY).noLootTable());
 
     public static final DeferredHolder<Item, Item> ALLIES_LAMP = ITEMS.register("allies_lamp", () -> new com.trolmastercard.sexmod.item.AlliesLampItem(
             new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("allies_lamp"))).stacksTo(1)));
@@ -82,6 +89,8 @@ public class Main {
 
     public Main(IEventBus modBus, net.neoforged.fml.ModContainer container) {
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.COMMON, Config.SPEC);
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, Config.CLIENT_SPEC);
+        BLOCKS.register(modBus);
         ENTITY_TYPES.register(modBus);
         ITEMS.register(modBus);
         ModSounds.SOUNDS.register(modBus);

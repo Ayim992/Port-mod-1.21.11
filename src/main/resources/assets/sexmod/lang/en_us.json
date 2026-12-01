@@ -229,5 +229,18 @@
  "msg.sexmod.galath_here": "Galath is already with you.",
  "msg.sexmod.galath_bed_space": "For Galath to wake you up, there must be free space beside your bed (two blocks of air).",
  "msg.sexmod.galath_morning": "Galath is waiting beside your bed.",
- "gui.sexmod.boost": "Boost"
+ "gui.sexmod.boost": "Boost",
+ "block.sexmod.fire": "Inert fire",
+ "gui.sexmod.wardrobe.copy": "Copy",
+ "gui.sexmod.wardrobe.paste": "Paste",
+ "msg.sexmod.wand_copied": "Copied %s's wardrobe code to the clipboard.",
+ "msg.sexmod.wand_pasted": "Pasted: %s bones hidden. Press Apply to use it.",
+ "msg.sexmod.wand_bad_code": "The clipboard does not hold a wardrobe code.",
+ "msg.sexmod.wand_other_character": "That code is for %s.",
+ "msg.sexmod.futa_on": "Futa on: Galath's futa bones are drawn.",
+ "msg.sexmod.futa_off": "Futa off: Galath's futa bones are hidden.",
+ "item.sexmod.allies_lamp.wishes.many": "%s wishes left",
+ "item.sexmod.allies_lamp.wishes.one": "1 wish left",
+ "item.sexmod.allies_lamp.wishes.none": "no wishes left",
+ "key.sexmod.wardrobe": "Open the wardrobe (while transformed)"
 }

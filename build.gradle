@@ -28,6 +28,11 @@ neoForge {
         client { client(); systemProperty 'neoforge.enabledGameTestNamespaces', mod_id }
         server { server(); programArgument '--nogui' }
         gameTestServer { type = 'gameTestServer'; systemProperty 'neoforge.enabledGameTestNamespaces', mod_id }
+        clientTest {
+            client()
+            systemProperty 'sexmod.clienttest', 'true'
+            programArguments.addAll '--width', '1280', '--height', '720'
+        }
         data {
             clientData()
             programArguments.addAll '--mod', mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()

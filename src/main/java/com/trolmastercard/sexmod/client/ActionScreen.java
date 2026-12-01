@@ -14,7 +14,7 @@ import net.minecraft.world.item.ItemStack;
 
 /** Right-click menu for a character; the chosen action is validated and paid for on the server. */
 public class ActionScreen extends Screen {
-    private static final int PAGE_SIZE = 8;
+    private int pageSize = 8;
     private record Option(String action, Component label) {}
 
     private final GirlEntity girl;
@@ -55,8 +55,10 @@ public class ActionScreen extends Screen {
     protected void init() {
         int x = this.width / 2 - 120;
         int y = 48;
-        int start = this.page * PAGE_SIZE;
-        for (int i = start; i < Math.min(start + PAGE_SIZE, this.options.size()); i++) {
+        // Fit as many rows as the screen allows above the footer row.
+        this.pageSize = Math.max(3, (this.height - y - 36) / 22);
+        int start = this.page * this.pageSize;
+        for (int i = start; i < Math.min(start + this.pageSize, this.options.size()); i++) {
             Option option = this.options.get(i);
             this.addRenderableWidget(Button.builder(option.label(), button -> this.choose(option)).bounds(x, y, 240, 20).build());
             y += 22;
@@ -65,7 +67,7 @@ public class ActionScreen extends Screen {
         if (this.page > 0) {
             this.addRenderableWidget(Button.builder(Component.translatable("gui.sexmod.prev"), button -> this.turnPage(-1)).bounds(x, footerY, 75, 20).build());
         }
-        if (start + PAGE_SIZE < this.options.size()) {
+        if (start + this.pageSize < this.options.size()) {
             this.addRenderableWidget(Button.builder(Component.translatable("gui.sexmod.next"), button -> this.turnPage(1)).bounds(x + 82, footerY, 75, 20).build());
         }
         this.addRenderableWidget(Button.builder(Component.translatable("gui.sexmod.close"), button -> this.onClose()).bounds(x + 165, footerY, 75, 20).build());

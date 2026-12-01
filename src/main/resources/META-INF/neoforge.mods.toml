@@ -6,7 +6,7 @@ license = "GPL-3.0-only"
 modId = "${mod_id}"
 version = "${mod_version}"
 displayName = "Jenny Mod / Fapcraft (NeoForge port)"
-description = "18+ only. NeoForge 1.21.1 port of the remapped Fapcraft 1.12.2 source."
+description = "18+ only. NeoForge 1.21.11 port of the remapped Fapcraft 1.12.2 source."
 
 [[dependencies.${mod_id}]]
 modId = "neoforge"

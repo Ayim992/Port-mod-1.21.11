@@ -40,6 +40,7 @@ public final class ClientSetup {
                 event.registerEntityRenderer(Main.GIRLS.get(type).get(), context -> new GirlRenderer<>(context, type));
             }
             GirlEntity.openMenu = girl -> Minecraft.getInstance().setScreen(new ActionScreen(girl));
+            GirlEntity.openWardrobe = girl -> Minecraft.getInstance().setScreen(new WardrobeScreen(girl));
             com.trolmastercard.sexmod.form.PlayerForms.openPicker = form -> Minecraft.getInstance().setScreen(new GirlPickerScreen(form));
             GirlEntity.playCue = (girl, cue) -> {
                 CueSounds.play(girl, girl.girlType().id, cue);

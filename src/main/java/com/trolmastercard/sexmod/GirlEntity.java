@@ -55,12 +55,15 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     /** Owner UUID as a string; empty means no owner. */
     private static final EntityDataAccessor<String> OWNER = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> DOWNED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<String> HIDDEN_BONES = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> PLAYER_FORM = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> SUMMON_FIRST = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final double MAX_ACTION_DISTANCE_SQ = 8.0 * 8.0;
 
     /** Set by the client entrypoint; opens the action menu. */
     public static Consumer<GirlEntity> openMenu = girl -> {};
+    /** Set by the client entrypoint; opens the wardrobe (girl wand). */
+    public static Consumer<GirlEntity> openWardrobe = girl -> {};
     /** Set by the client entrypoint; plays a sound keyframe from the original animation files. */
     public static BiConsumer<GirlEntity, String> playCue = (girl, cue) -> {};
 
@@ -160,6 +163,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         builder.define(DOWNED, false);
         builder.define(SUMMON_FIRST, false);
         builder.define(PLAYER_FORM, false);
+        builder.define(HIDDEN_BONES, "");
     }
 
     // --- synced state -------------------------------------------------------------------------
@@ -238,6 +242,20 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     @Override
     public boolean shouldBeSaved() {
         return !this.isPlayerForm() && super.shouldBeSaved();
+    }
+
+    /** Bones hidden by the wardrobe, comma separated. */
+    public String hiddenBones() {
+        return this.entityData.get(HIDDEN_BONES);
+    }
+
+    /** Server: apply a wardrobe change from a player holding the girl wand within reach. */
+    public void applyWardrobe(Player player, String hidden) {
+        boolean holdsWand = player.getMainHandItem().is(Main.GIRL_WAND.get()) || player.getOffhandItem().is(Main.GIRL_WAND.get());
+        if (!holdsWand || player.distanceToSqr(this) > 64.0) return;
+        if (this.hasOwner() && !player.getUUID().equals(this.getOwnerId())) return;
+        String clean = hidden.replaceAll("[^A-Za-z0-9_,]", "");
+        this.entityData.set(HIDDEN_BONES, clean.length() > 7000 ? clean.substring(0, 7000) : clean);
     }
 
     public GirlInventory inventory() {
@@ -674,6 +692,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         output.storeNullable("Owner", UUIDUtil.CODEC, this.getOwnerId());
         output.storeNullable("Home", BlockPos.CODEC, this.home);
         output.putBoolean("Downed", this.isDowned());
+        output.putString("HiddenBones", this.hiddenBones());
         net.minecraft.world.ContainerHelper.saveAllItems(output, this.inventory.getItems());
         if (this.girlType.storage) net.minecraft.world.ContainerHelper.saveAllItems(output.child("Storage"), this.storage.getItems());
     }
@@ -685,6 +704,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.setOwner(input.read("Owner", UUIDUtil.CODEC).orElse(null));
         this.home = input.read("Home", BlockPos.CODEC).orElse(null);
         this.entityData.set(DOWNED, input.getBooleanOr("Downed", false));
+        this.entityData.set(HIDDEN_BONES, input.getStringOr("HiddenBones", ""));
         this.inventory.clearContent();
         net.minecraft.world.ContainerHelper.loadAllItems(input, this.inventory.getItems());
         this.syncEquipment();

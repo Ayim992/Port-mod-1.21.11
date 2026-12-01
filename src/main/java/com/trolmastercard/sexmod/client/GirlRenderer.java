@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
 
 public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> extends GeoEntityRenderer<GirlEntity, R> {
     /** Prop rigs that the original mod only showed during specific actions. */
+    private GirlType catalogType;
     private static final String[] HIDDEN_BONES = {"items", "coin", "bedSlimeLayer"};
 
     public GirlRenderer(EntityRendererProvider.Context context, GirlType type) {
@@ -27,6 +28,8 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
     public void addRenderData(GirlEntity girl, @Nullable Void relatedObject, R renderState, float partialTick) {
         renderState.addGeckolibData(GirlGeoModel.TYPE, girl.girlType());
         renderState.addGeckolibData(GirlGeoModel.DRESSED, girl.isDressed());
+        renderState.addGeckolibData(GirlGeoModel.HIDDEN, girl.hiddenBones());
+        this.catalogType = girl.girlType();
         if (girl.getFirstPassenger() instanceof AbstractClientPlayer partner) {
             renderState.addGeckolibData(PartnerSkinLayer.SKIN, partner.getSkin().body().texturePath());
             renderState.addGeckolibData(PartnerSkinLayer.SLIM, partner.getSkin().model() == PlayerModelType.SLIM);
@@ -58,6 +61,10 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
     public void adjustModelBonesForRender(RenderPassInfo<R> renderPassInfo, BoneSnapshots snapshots) {
         for (String bone : HIDDEN_BONES) {
             snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));
+        }
+        BoneCatalog.record(this.catalogType, renderPassInfo.model().boneLookup().get().keySet());
+        for (String bone : renderPassInfo.renderState().getOrDefaultGeckolibData(GirlGeoModel.HIDDEN, "").split(",")) {
+            if (!bone.isEmpty()) snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));
         }
         // Armor overlays: the original only drew these when the character wore armor.
         for (String bone : renderPassInfo.model().boneLookup().get().keySet()) {

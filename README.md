@@ -12,7 +12,7 @@ Stack: NeoForge 21.11.48, GeckoLib 5.4.6, JDK 21.
 
 ```
 ./gradlew build                 # jar in build/libs
-./gradlew runGameTestServer     # 21 headless behaviour tests
+./gradlew runGameTestServer     # 22 headless behaviour tests
 xvfb-run ./gradlew runClientTest   # dev-only: screenshots in run/screenshots (software GL)
 ```
 

@@ -46,7 +46,7 @@ public final class ClientTestDriver {
     private static int frames;
 
     static {
-        if (ENABLED) {
+        if (ENABLED && !"agegate".equals(System.getProperty("sexmod.clienttest.mode"))) {
             try {
                 File config = new File("config");
                 config.mkdirs();
@@ -64,6 +64,14 @@ public final class ClientTestDriver {
         Minecraft mc = Minecraft.getInstance();
         frames++;
         mc.options.pauseOnLostFocus = false;
+        if ("agegate".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            if (frames == 120) shot(mc, "a0_age_gate");
+            if (frames == 140) {
+                System.out.println("[clienttest] screen=" + (mc.screen == null ? "none" : mc.screen.getClass().getSimpleName()));
+                mc.stop();
+            }
+            return;
+        }
         if (!worldRequested) {
             if (mc.screen instanceof TitleScreen && frames > 60) {
                 worldRequested = true;
@@ -131,6 +139,10 @@ public final class ClientTestDriver {
     }
 
     private static void buildSteps() {
+        if ("wardrobe".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildWardrobeSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -145,6 +157,23 @@ public final class ClientTestDriver {
         STEPS.add(new Step(80, "lineup", mc -> shot(mc, "01_lineup")));
         STEPS.add(new Step(5, "close up jenny", mc -> command(mc, "tp @s -7 -60 -3 180 5")));
         STEPS.add(new Step(30, "shot jenny", mc -> shot(mc, "02_jenny_closeup")));
+        STEPS.add(new Step(5, "give wand", mc -> command(mc, "give @s sexmod:girl_wand")));
+        STEPS.add(new Step(20, "select wand", mc -> mc.player.getInventory().setSelectedSlot(1)));
+        STEPS.add(new Step(10, "wardrobe screen", mc -> {
+            GirlEntity girl = find(mc, GirlType.JENNY);
+            if (girl != null) mc.setScreen(new com.trolmastercard.sexmod.client.WardrobeScreen(girl));
+        }));
+        STEPS.add(new Step(10, "shot wardrobe", mc -> shot(mc, "05_wardrobe")));
+        STEPS.add(new Step(5, "hide bones", mc -> {
+            var names = com.trolmastercard.sexmod.client.BoneCatalog.bones(GirlType.JENNY);
+            System.out.println("[clienttest] jenny bones: " + names.size() + " " + names.stream().limit(60).toList());
+            String hide = names.stream().filter(n -> n.equals("Head2") || n.equals("armL") || n.equals("armR")).collect(java.util.stream.Collectors.joining(","));
+            System.out.println("[clienttest] hiding: " + hide);
+            GirlEntity girl = find(mc, GirlType.JENNY);
+            if (girl != null) ClientPacketDistributor.sendToServer(new com.trolmastercard.sexmod.SetBonesPayload(girl.getId(), hide));
+            mc.setScreen(null);
+        }));
+        STEPS.add(new Step(40, "shot bones hidden", mc -> shot(mc, "05b_jenny_hair_hidden")));
         STEPS.add(new Step(5, "jenny wave", mc -> act(mc, GirlType.JENNY, "wave")));
         STEPS.add(new Step(10, "shot wave a", mc -> shot(mc, "03_jenny_wave_a")));
         STEPS.add(new Step(20, "shot wave b", mc -> shot(mc, "03_jenny_wave_b")));
@@ -181,7 +210,7 @@ public final class ClientTestDriver {
         // Allies lamp: rub it with the use key, watch the summon and the wish menu
         STEPS.add(new Step(5, "give lamp", mc -> command(mc, "give @s sexmod:allies_lamp")));
         STEPS.add(new Step(5, "away", mc -> command(mc, "tp @s 0 -60 20 180 10")));
-        STEPS.add(new Step(30, "select lamp", mc -> mc.player.getInventory().setSelectedSlot(1)));
+        STEPS.add(new Step(30, "select lamp", mc -> mc.player.getInventory().setSelectedSlot(2)));
         STEPS.add(new Step(100, "rub lamp", mc -> mc.options.keyUse.setDown(true)));
         STEPS.add(new Step(10, "release", mc -> mc.options.keyUse.setDown(false)));
         STEPS.add(new Step(60, "allie intro", mc -> shot(mc, "12_allie_summon_intro")));
@@ -214,5 +243,29 @@ public final class ClientTestDriver {
             STEPS.add(new Step(10, "shot " + house.label(), mc -> shot(mc, String.format("%d_%s_house", n, house.label()))));
         }
         STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
+
+    private static void buildWardrobeSteps() {
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "time set noon");
+            command(mc, "tp @s 0 -60 0 180 5");
+        }));
+        STEPS.add(new Step(3, "summon jenny", mc -> command(mc, "summon sexmod:jenny 0 -60 -4 {NoAI:1b,Rotation:[0f,0f]}")));
+        STEPS.add(new Step(3, "give wand", mc -> command(mc, "give @s sexmod:girl_wand")));
+        STEPS.add(new Step(40, "select wand", mc -> mc.player.getInventory().setSelectedSlot(1)));
+        STEPS.add(new Step(10, "before", mc -> shot(mc, "w0_before")));
+        STEPS.add(new Step(10, "hide", mc -> {
+            var names = com.trolmastercard.sexmod.client.BoneCatalog.bones(GirlType.JENNY);
+            String hide = String.join(",", java.util.List.of("Head2", "Torso2", "LeftArm", "RightArm", "LeftLeg", "RightLeg", "body"));
+            GirlEntity girl = find(mc, GirlType.JENNY);
+            System.out.println("[clienttest] catalog has " + names.size() + " bones; hiding " + hide + " on " + (girl == null ? "nobody" : "entity " + girl.getId()));
+            if (girl != null) ClientPacketDistributor.sendToServer(new com.trolmastercard.sexmod.SetBonesPayload(girl.getId(), hide));
+        }));
+        STEPS.add(new Step(40, "after", mc -> {
+            GirlEntity girl = find(mc, GirlType.JENNY);
+            System.out.println("[clienttest] client sees hiddenBones=" + (girl == null ? "?" : girl.hiddenBones()));
+            shot(mc, "w1_after");
+        }));
+        STEPS.add(new Step(10, "quit", mc -> mc.stop()));
     }
 }

@@ -55,6 +55,7 @@ public final class SexmodGameTests {
         TESTS.put("companion_state_survives_save", SexmodGameTests::persistence);
         TESTS.put("allie_lamp_flow", SexmodGameTests::allieFlow);
         TESTS.put("jenny_house_places_template_and_girl", SexmodGameTests::houses);
+        TESTS.put("wardrobe_needs_the_wand", SexmodGameTests::wardrobe);
         TESTS.put("all_templates_have_sane_blocks", SexmodGameTests::templateBlocks);
         TESTS.put("loot_tables_and_guide_book_load", SexmodGameTests::dataAndBook);
         TESTS.put("slime_hops", SexmodGameTests::slimeHops);
@@ -225,6 +226,19 @@ public final class SexmodGameTests {
         h.assertTrue(beds >= 1, "the house should contain a bed (legacy blocks must have been upgraded), found " + beds);
         boolean girl = !level.getEntitiesOfClass(GirlEntity.class, area, g -> g.girlType() == GirlType.JENNY).isEmpty();
         h.assertTrue(girl, "the template's embedded Jenny entity should be loaded");
+        h.succeed();
+    }
+
+    private static void wardrobe(GameTestHelper h) {
+        GirlEntity girl = spawn(h, GirlType.JENNY, 8, 8);
+        ServerPlayer player = survivalPlayer(h, girl);
+        girl.applyWardrobe(player, "hairFront,cloth");
+        h.assertTrue(girl.hiddenBones().isEmpty(), "without the wand nothing changes");
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Main.GIRL_WAND.get()));
+        girl.applyWardrobe(player, "hairFront,cloth,bad name!");
+        h.assertTrue(girl.hiddenBones().equals("hairFront,cloth,badname"), "with the wand the list is applied and sanitised, got " + girl.hiddenBones());
+        girl.applyWardrobe(player, "");
+        h.assertTrue(girl.hiddenBones().isEmpty(), "an empty list shows everything again");
         h.succeed();
     }
 

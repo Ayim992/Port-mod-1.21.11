@@ -201,5 +201,11 @@
  "msg.sexmod.request_expired": "The request timed out.",
  "msg.sexmod.no_request": "There is no open request.",
  "action.sexmod.storage": "Chest",
- "action.sexmod.talk": "Talk"
+ "action.sexmod.talk": "Talk",
+ "item.sexmod.girl_wand": "Girl wand",
+ "gui.sexmod.wardrobe.title": "%s - wardrobe",
+ "gui.sexmod.wardrobe.search": "Search bones",
+ "gui.sexmod.wardrobe.show_all": "Show all",
+ "gui.sexmod.wardrobe.apply": "Apply",
+ "gui.sexmod.wardrobe.empty": "Look at her for a moment first so her bones can be listed."
 }

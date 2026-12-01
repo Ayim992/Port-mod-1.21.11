@@ -40,6 +40,9 @@ public class Main {
     public static final DeferredHolder<Item, Item> LUNA_ROD = ITEMS.register("luna_rod", () -> new net.minecraft.world.item.FishingRodItem(
             new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("luna_rod"))).durability(64)));
 
+    public static final DeferredHolder<Item, Item> GIRL_WAND = ITEMS.register("girl_wand", () -> new com.trolmastercard.sexmod.item.GirlWandItem(
+            new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("girl_wand"))).stacksTo(1)));
+
     public static final Map<GirlType, DeferredHolder<EntityType<?>, EntityType<GirlEntity>>> GIRLS = new EnumMap<>(GirlType.class);
     public static final Map<GirlType, DeferredHolder<Item, Item>> SPAWN_EGGS = new EnumMap<>(GirlType.class);
 
@@ -102,6 +105,7 @@ public class Main {
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             event.accept(ALLIES_LAMP.get());
             event.accept(LUNA_ROD.get());
+            event.accept(GIRL_WAND.get());
         }
     }
 
@@ -114,6 +118,12 @@ public class Main {
                 (payload, context) -> com.trolmastercard.sexmod.form.PlayerForms.openPicker.accept(payload.currentForm()));
         registrar.playToServer(com.trolmastercard.sexmod.form.PickFormPayload.TYPE, com.trolmastercard.sexmod.form.PickFormPayload.CODEC, (payload, context) -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) com.trolmastercard.sexmod.form.PlayerForms.onPick(player, payload.form());
+        });
+        registrar.playToServer(SetBonesPayload.TYPE, SetBonesPayload.CODEC, (payload, context) -> {
+            if (context.player() instanceof net.minecraft.server.level.ServerPlayer player
+                    && player.level().getEntity(payload.entityId()) instanceof GirlEntity girl) {
+                girl.applyWardrobe(player, payload.hidden());
+            }
         });
         registrar.playToServer(ActionPayload.TYPE, ActionPayload.CODEC, (payload, context) -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer player

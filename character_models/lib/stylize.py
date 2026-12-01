@@ -57,3 +57,43 @@ def add_skin_tint(mat, rig=None, prop="pink_shading", strength=0.85, ao_distance
         d = fc.driver; d.type = "SCRIPTED"
         v = d.variables.new(); v.name = "v"; v.targets[0].id = rig; v.targets[0].data_path = f'["{prop}"]'
         d.expression = f"v * {strength}"
+
+
+def add_skin_gloss(mat, rough_skin=0.24, rough_other=0.62, coat=0.45, sss=0.06):
+    """SlipperyT film look: skin is glossy (sharp white highlights on breasts, butt, hips) while
+    clothes, hair and stockings stay matte. Skin is picked by colour (same HSV mask as the tint)."""
+    nt = mat.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    link = next((l for l in nt.links if l.to_socket == bsdf.inputs["Base Color"]), None)
+    if link is None:
+        return
+    src = link.from_socket
+    n = nt.nodes
+    sep = n.new("ShaderNodeSeparateColor"); sep.mode = "HSV"; sep.location = (-200, -500)
+    nt.links.new(src, sep.inputs[0])
+
+    def cmp(sock, op, val):
+        m = n.new("ShaderNodeMath"); m.operation = op; m.inputs[1].default_value = val
+        nt.links.new(sock, m.inputs[0]); return m.outputs[0]
+
+    def mul(a, b):
+        m = n.new("ShaderNodeMath"); m.operation = "MULTIPLY"
+        nt.links.new(a, m.inputs[0]); nt.links.new(b, m.inputs[1]); return m.outputs[0]
+
+    skin = mul(mul(cmp(sep.outputs[0], "LESS_THAN", 0.12), cmp(sep.outputs[1], "GREATER_THAN", 0.10)),
+               mul(cmp(sep.outputs[1], "LESS_THAN", 0.72), cmp(sep.outputs[2], "GREATER_THAN", 0.33)))
+    mr = n.new("ShaderNodeMapRange"); mr.location = (200, -500)
+    nt.links.new(skin, mr.inputs["Value"])
+    mr.inputs["To Min"].default_value = rough_other
+    mr.inputs["To Max"].default_value = rough_skin
+    nt.links.new(mr.outputs[0], bsdf.inputs["Roughness"])
+    cw = n.new("ShaderNodeMath"); cw.operation = "MULTIPLY"; cw.inputs[1].default_value = coat
+    nt.links.new(skin, cw.inputs[0])
+    nt.links.new(cw.outputs[0], bsdf.inputs["Coat Weight"])
+    bsdf.inputs["Coat Roughness"].default_value = 0.06
+    sw = n.new("ShaderNodeMath"); sw.operation = "MULTIPLY"; sw.inputs[1].default_value = sss
+    nt.links.new(skin, sw.inputs[0])
+    nt.links.new(sw.outputs[0], bsdf.inputs["Subsurface Weight"])
+    bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.45, 0.3)
+    bsdf.inputs["Subsurface Scale"].default_value = 0.02
+    bsdf.inputs["Specular IOR Level"].default_value = 0.5

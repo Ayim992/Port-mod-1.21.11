@@ -270,6 +270,8 @@ def convert(char, variant, anim=True, render=False, fps=24, smooth=True, style=N
         # only on the smooth parts: AO on the cube body counts its hidden alpha-cut interior as creases
         if "Smooth" in objs:
             stylize.add_skin_tint(objs["Smooth"].data.materials[0], rig, ao_distance=0.18)
+            stylize.add_skin_gloss(objs["Smooth"].data.materials[0])
+        stylize.add_skin_gloss(mat)   # cube body (arms, head skin, blocky parts)
 
     add_prop(rig, "steve", 0, "Show the Steve partner model used by the scene animations")
     for k in ("Steve", "SteveCock"):

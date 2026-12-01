@@ -56,6 +56,7 @@ public final class SexmodGameTests {
         TESTS.put("allie_lamp_flow", SexmodGameTests::allieFlow);
         TESTS.put("jenny_house_places_template_and_girl", SexmodGameTests::houses);
         TESTS.put("loot_tables_and_guide_book_load", SexmodGameTests::dataAndBook);
+        TESTS.put("bee_flies_follows_and_keeps_chest", SexmodGameTests::bee);
         TESTS.put("player_form_proxy_follows_and_reverts", SexmodGameTests::formFollows);
         TESTS.put("player_form_scene_request_flow", SexmodGameTests::formRequest);
         TESTS.put("player_form_request_can_be_declined", SexmodGameTests::formDecline);
@@ -233,6 +234,23 @@ public final class SexmodGameTests {
         h.assertTrue(content != null && content.pages().size() >= 6, "the guide book should have its pages");
         h.assertTrue(h.getLevel().getServer().registryAccess().lookupOrThrow(Registries.STRUCTURE).get(ResourceKey.create(Registries.STRUCTURE, Main.id("luna_house"))).isPresent(), "luna house structure data must load");
         h.succeed();
+    }
+
+    private static void bee(GameTestHelper h) {
+        GirlEntity bee = spawn(h, GirlType.BEE, 2, 2);
+        h.assertTrue(bee.getNavigation() instanceof net.minecraft.world.entity.ai.navigation.FlyingPathNavigation, "the bee uses flying navigation");
+        ServerPlayer player = levelPlayer(h, bee);
+        bee.performAction(player, "follow");
+        h.assertTrue(bee.hasOwner(), "the bee can be asked to follow");
+        bee.storage().setItem(0, new ItemStack(Items.DIAMOND, 5));
+        TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, h.getLevel().registryAccess());
+        bee.saveWithoutId(out);
+        GirlEntity copy = Main.GIRLS.get(GirlType.BEE).get().create(h.getLevel(), net.minecraft.world.entity.EntitySpawnReason.LOAD);
+        copy.load(TagValueInput.create(ProblemReporter.DISCARDING, h.getLevel().registryAccess(), out.buildResult()));
+        h.assertTrue(copy.storage().getItem(0).is(Items.DIAMOND) && copy.storage().getItem(0).getCount() == 5, "the bee's chest survives saving");
+        Vec3 far = h.absoluteVec(new Vec3(13.5, 3.0, 13.5));
+        player.setPos(far.x, far.y, far.z);
+        h.succeedWhen(() -> h.assertTrue(bee.distanceTo(player) < 7.0F, "the bee should fly to her owner"));
     }
 
     private static void formFollows(GameTestHelper h) {

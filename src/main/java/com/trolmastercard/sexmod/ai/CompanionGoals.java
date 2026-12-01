@@ -35,7 +35,7 @@ public final class CompanionGoals {
 
         @Override
         public boolean canUse() {
-            if (!this.girl.isCompanion()) return false;
+            if (!this.girl.isFollower()) return false;
             Player player = this.girl.getOwnerPlayer();
             if (player == null || player.isSpectator() || this.girl.isDowned() || this.girl.inScene()) return false;
             if (this.girl.distanceToSqr(player) < 9.0) return false;
@@ -206,7 +206,7 @@ public final class CompanionGoals {
 
         @Override
         public boolean canUse() {
-            return this.girl.isCompanion() && this.girl.isReturningHome() && this.girl.home() != null && !this.girl.hasOwner() && !this.girl.inScene();
+            return this.girl.isFollower() && this.girl.isReturningHome() && this.girl.home() != null && !this.girl.hasOwner() && !this.girl.inScene();
         }
 
         @Override

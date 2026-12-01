@@ -202,5 +202,6 @@
  "msg.sexmod.request_sent": "Asked %s. Waiting for the answer.",
  "msg.sexmod.request_declined": "%s declined.",
  "msg.sexmod.request_expired": "The request timed out.",
- "msg.sexmod.no_request": "There is no open request."
+ "msg.sexmod.no_request": "There is no open request.",
+ "action.sexmod.storage": "Chest"
 }

@@ -27,6 +27,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.Items;
@@ -65,6 +66,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     private final GirlType girlType;
     private final GirlInventory inventory = new GirlInventory(this);
+    private final SimpleContainer storage = new SimpleContainer(27);
     private @Nullable BlockPos home;
     private boolean returningHome;
     /** Set by PlayerForms while the owner of a player-form character has accepted a scene request. */
@@ -90,15 +92,29 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             this.inventory.setItem(GirlInventory.WEAPON, new ItemStack(Items.IRON_SWORD));
             this.inventory.setItem(GirlInventory.BOW, new ItemStack(Items.BOW));
         }
+        if (girlType == GirlType.BEE) {
+            // The bee hovers: flying navigation and move control instead of the ground ones.
+            this.moveControl = new net.minecraft.world.entity.ai.control.FlyingMoveControl(this, 20, true);
+            var flying = new net.minecraft.world.entity.ai.navigation.FlyingPathNavigation(this, level);
+            flying.setCanOpenDoors(false);
+            flying.setCanFloat(true);
+            this.navigation = flying;
+            this.setNoGravity(true);
+        }
     }
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 20.0).add(Attributes.MOVEMENT_SPEED, 0.25)
-                .add(Attributes.ATTACK_DAMAGE, 2.0).add(Attributes.FOLLOW_RANGE, 32.0);
+                .add(Attributes.ATTACK_DAMAGE, 2.0).add(Attributes.FOLLOW_RANGE, 32.0).add(Attributes.FLYING_SPEED, 0.5);
     }
 
     public GirlType girlType() {
         return this.girlType;
+    }
+
+    /** Follows an owner and has a home; false while the constructor is still running. */
+    public boolean isFollower() {
+        return this.girlType != null && this.girlType.follower;
     }
 
     /** False while the constructor is still running (girlType not assigned yet). */
@@ -116,7 +132,13 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, 0.7) {
             @Override
             public boolean canUse() {
-                return !GirlEntity.this.hasOwner() && !GirlEntity.this.isReturningHome() && super.canUse();
+                return GirlEntity.this.girlType != GirlType.BEE && !GirlEntity.this.hasOwner() && !GirlEntity.this.isReturningHome() && super.canUse();
+            }
+        });
+        this.goalSelector.addGoal(4, new net.minecraft.world.entity.ai.goal.WaterAvoidingRandomFlyingGoal(this, 1.0) {
+            @Override
+            public boolean canUse() {
+                return GirlEntity.this.girlType == GirlType.BEE && !GirlEntity.this.hasOwner() && !GirlEntity.this.isReturningHome() && super.canUse();
             }
         });
         this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0F));
@@ -290,7 +312,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             this.approvedRequest = false;
         }
         AnimationIndex index = AnimationIndex.get(this.girlType);
-        if (this.girlType.companion && this.performCompanionAction(player, actionId)) return;
+        if (this.girlType.follower && this.performCompanionAction(player, actionId)) return;
         if (GirlActions.DRESS.equals(actionId)) {
             if (!this.girlType.hasOutfit()) return;
             this.setDressed(true);
@@ -433,8 +455,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
                 }
                 this.sayEvent(GirlDialogue.Event.GO_HOME);
             }
+            case GirlActions.STORAGE -> {
+                if (!this.girlType.storage || !player.getUUID().equals(this.getOwnerId())) return true;
+                player.openMenu(new SimpleMenuProvider((id, inventory, p) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, inventory, this.storage), this.getDisplayName()));
+            }
             case GirlActions.EQUIPMENT -> {
-                if (!player.getUUID().equals(this.getOwnerId())) return true;
+                if (!this.girlType.companion || !player.getUUID().equals(this.getOwnerId())) return true;
                 player.openMenu(new SimpleMenuProvider((id, inventory, p) -> this.inventory.createMenu(id, inventory), this.getDisplayName()));
             }
             default -> {
@@ -607,6 +633,15 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             if (!stack.isEmpty()) this.spawnAtLocation(level, stack.copy());
         }
         this.inventory.clearContent();
+        for (int slot = 0; slot < this.storage.getContainerSize(); slot++) {
+            ItemStack stack = this.storage.getItem(slot);
+            if (!stack.isEmpty()) this.spawnAtLocation(level, stack.copy());
+        }
+        this.storage.clearContent();
+    }
+
+    public SimpleContainer storage() {
+        return this.storage;
     }
 
     @Override
@@ -622,6 +657,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         output.storeNullable("Home", BlockPos.CODEC, this.home);
         output.putBoolean("Downed", this.isDowned());
         net.minecraft.world.ContainerHelper.saveAllItems(output, this.inventory.getItems());
+        if (this.girlType.storage) net.minecraft.world.ContainerHelper.saveAllItems(output.child("Storage"), this.storage.getItems());
     }
 
     @Override
@@ -634,6 +670,10 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.inventory.clearContent();
         net.minecraft.world.ContainerHelper.loadAllItems(input, this.inventory.getItems());
         this.syncEquipment();
+        if (this.girlType.storage) {
+            this.storage.clearContent();
+            net.minecraft.world.ContainerHelper.loadAllItems(input.childOrEmpty("Storage"), this.storage.getItems());
+        }
     }
 
     // --- GeckoLib -------------------------------------------------------------------------------
@@ -646,7 +686,9 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         AnimationController<GirlEntity> controller = new AnimationController<>("main", 4, test -> {
             String clipName = this.getAnimation();
             if (clipName.isEmpty()) {
-                if (this.girlType == GirlType.ALLIE) {
+                if (this.girlType == GirlType.BEE) {
+                    clipName = this.hasOwner() && index.has("idle_has_chest") ? "idle_has_chest" : "idle";
+                } else if (this.girlType == GirlType.ALLIE) {
                     clipName = this.entityData.get(SUMMON_FIRST) ? "summon_wait" : "summon_normal_wait";
                 } else {
                     clipName = test.isMoving() && index.has("walk") ? "walk" : index.has("idle") ? "idle" : "null";

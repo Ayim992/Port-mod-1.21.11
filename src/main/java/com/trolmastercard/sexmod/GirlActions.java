@@ -21,6 +21,7 @@ public final class GirlActions {
     public static final String SET_HOME = "sethome";
     public static final String GO_HOME = "gohome";
     public static final String EQUIPMENT = "equipment";
+    public static final String STORAGE = "storage";
 
     public record Action(String id, @Nullable Item cost, int count, boolean partner, boolean stripFirst, List<String> stages) {
         public String translationKey() {

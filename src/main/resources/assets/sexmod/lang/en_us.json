@@ -189,5 +189,6 @@
  "msg.sexmod.home_set": "New home set.",
  "item.sexmod.allies_lamp": "Allies Lamp",
  "msg.sexmod.lamp_empty": "The lamp has no wishes left.",
- "msg.sexmod.allie_here": "Allie is already here."
+ "msg.sexmod.allie_here": "Allie is already here.",
+ "item.sexmod.luna_rod": "Luna's rod"
 }

@@ -54,6 +54,7 @@ public final class SexmodGameTests {
         TESTS.put("companion_state_survives_save", SexmodGameTests::persistence);
         TESTS.put("allie_lamp_flow", SexmodGameTests::allieFlow);
         TESTS.put("jenny_house_places_template_and_girl", SexmodGameTests::houses);
+        TESTS.put("loot_tables_and_guide_book_load", SexmodGameTests::dataAndBook);
     }
 
     private SexmodGameTests() {}
@@ -215,6 +216,18 @@ public final class SexmodGameTests {
         h.assertTrue(beds >= 1, "the house should contain a bed (legacy blocks must have been upgraded), found " + beds);
         boolean girl = !level.getEntitiesOfClass(GirlEntity.class, area, g -> g.girlType() == GirlType.JENNY).isEmpty();
         h.assertTrue(girl, "the template's embedded Jenny entity should be loaded");
+        h.succeed();
+    }
+
+    private static void dataAndBook(GameTestHelper h) {
+        var tables = h.getLevel().getServer().reloadableRegistries();
+        for (String id : new String[] {"entities/jenny", "entities/ellie", "entities/bia", "entities/slime", "chests/allies_lamp"}) {
+            var table = tables.getLootTable(ResourceKey.create(Registries.LOOT_TABLE, Main.id(id)));
+            h.assertTrue(table != net.minecraft.world.level.storage.loot.LootTable.EMPTY, "loot table sexmod:" + id + " must load");
+        }
+        var content = com.trolmastercard.sexmod.GuideBook.create().get(net.minecraft.core.component.DataComponents.WRITTEN_BOOK_CONTENT);
+        h.assertTrue(content != null && content.pages().size() >= 6, "the guide book should have its pages");
+        h.assertTrue(h.getLevel().getServer().registryAccess().lookupOrThrow(Registries.STRUCTURE).get(ResourceKey.create(Registries.STRUCTURE, Main.id("luna_house"))).isPresent(), "luna house structure data must load");
         h.succeed();
     }
 

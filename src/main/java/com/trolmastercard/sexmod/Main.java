@@ -37,6 +37,9 @@ public class Main {
     public static final DeferredHolder<Item, Item> ALLIES_LAMP = ITEMS.register("allies_lamp", () -> new com.trolmastercard.sexmod.item.AlliesLampItem(
             new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("allies_lamp"))).stacksTo(1)));
 
+    public static final DeferredHolder<Item, Item> LUNA_ROD = ITEMS.register("luna_rod", () -> new net.minecraft.world.item.FishingRodItem(
+            new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("luna_rod"))).durability(64)));
+
     public static final Map<GirlType, DeferredHolder<EntityType<?>, EntityType<GirlEntity>>> GIRLS = new EnumMap<>(GirlType.class);
     public static final Map<GirlType, DeferredHolder<Item, Item>> SPAWN_EGGS = new EnumMap<>(GirlType.class);
 
@@ -98,6 +101,7 @@ public class Main {
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             event.accept(ALLIES_LAMP.get());
+            event.accept(LUNA_ROD.get());
         }
     }
 

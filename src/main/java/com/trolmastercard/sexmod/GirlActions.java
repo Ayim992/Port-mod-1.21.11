@@ -46,6 +46,7 @@ public final class GirlActions {
         add(GirlType.BIA, scene("prone_doggy", null, 0, true, "prone_doggy_intro", "prone_doggy_insert", "prone_doggy_soft", "prone_doggy_hard1", "prone_doggy_cum"));
         add(GirlType.BIA, scene("headpat", null, 0, false, "headpat"));
         add(GirlType.BIA, solo("wave", "wave"));
+        add(GirlType.BIA, solo("talk", "talk_horny", "talk_response"));
 
         add(GirlType.BEE, scene("sex", null, 0, false, "sex_start", "sex_slow", "sex_fast", "sex_cum"));
 
@@ -61,9 +62,8 @@ public final class GirlActions {
         add(GirlType.SLIME, scene("blowjob", null, 0, true, "blowjobsuck", "blowjobthrust", "blowjobcum"));
 
         add(GirlType.GALATH, scene("bed", null, 0, false, "bed_slow", "bed_fast", "bed_cum"));
-        add(GirlType.GALATH, scene("corrupt", null, 0, false, "corrupt_intro", "corrupt_slow", "corrupt_hard", "corrupt_cum"));
-        add(GirlType.GALATH, scene("licking", null, 0, false, "pussy_licking"));
-        add(GirlType.GALATH, solo("masturbate", "masterbating_sitting", "masterbating_sitting_cum"));
+        // Galath's "anal" (the original tamed menu name for the corrupt_* clips).
+        add(GirlType.GALATH, scene("anal", null, 0, false, "corrupt_intro", "corrupt_slow", "corrupt_hard", "corrupt_cum"));
 
     }
 

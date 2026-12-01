@@ -233,4 +233,142 @@ public final class CompanionGoals {
             if (this.girl.getNavigation().isDone()) this.girl.getNavigation().moveTo(home.getX() + 0.5, home.getY(), home.getZ() + 0.5, 0.9);
         }
     }
+
+    /** The slime girl moves by hopping, as in the original. */
+    public static final class SlimeHop extends Goal {
+        private final GirlEntity girl;
+        private int cooldown = 20;
+
+        public SlimeHop(GirlEntity girl) {
+            this.girl = girl;
+            this.setFlags(EnumSet.of(Flag.MOVE, Flag.JUMP));
+        }
+
+        @Override
+        public boolean canUse() {
+            if (this.girl.girlType() != com.trolmastercard.sexmod.GirlType.SLIME || this.girl.hasOwner() || this.girl.inScene()) return false;
+            return this.girl.onGround() && --this.cooldown <= 0;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return false;
+        }
+
+        @Override
+        public void start() {
+            this.cooldown = 22 + this.girl.getRandom().nextInt(8);
+            float yaw = this.girl.getRandom().nextFloat() * 360.0F;
+            double radians = Math.toRadians(yaw);
+            this.girl.setYRot(yaw);
+            this.girl.setYHeadRot(yaw);
+            this.girl.setDeltaMovement(-Math.sin(radians) * 0.3, 0.45, Math.cos(radians) * 0.3);
+            this.girl.hurtMarked = true;
+        }
+    }
+
+    /** Luna, when nobody owns her, wanders to the water after a while and fishes. */
+    public static final class LunaFishing extends Goal {
+        private static final int IDLE_NEEDED = 1200;
+        private final GirlEntity girl;
+        private net.minecraft.core.@Nullable BlockPos shore;
+        private net.minecraft.core.@Nullable BlockPos water;
+        private int timeout;
+        private boolean casting;
+
+        public LunaFishing(GirlEntity girl) {
+            this.girl = girl;
+            this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            if (this.girl.girlType() != com.trolmastercard.sexmod.GirlType.LUNA || this.girl.hasOwner() || this.girl.isReturningHome() || this.girl.inScene()) {
+                return false;
+            }
+            this.girl.fishingIdle += 2;
+            if (this.girl.fishingIdle < IDLE_NEEDED) return false;
+            if (!this.findSpot()) {
+                this.girl.fishingIdle = IDLE_NEEDED / 2;
+                return false;
+            }
+            return true;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return this.shore != null && !this.girl.hasOwner() && !this.girl.inScene() && this.timeout > 0;
+        }
+
+        @Override
+        public void start() {
+            this.timeout = 600;
+            this.casting = false;
+            this.girl.getNavigation().moveTo(this.shore.getX() + 0.5, this.shore.getY(), this.shore.getZ() + 0.5, 0.8);
+        }
+
+        @Override
+        public void stop() {
+            this.shore = null;
+            this.water = null;
+            this.girl.getNavigation().stop();
+        }
+
+        private boolean findSpot() {
+            var level = this.girl.level();
+            var origin = this.girl.blockPosition();
+            double best = Double.MAX_VALUE;
+            this.shore = null;
+            for (int dx = -10; dx <= 10; dx++) {
+                for (int dz = -10; dz <= 10; dz++) {
+                    for (int dy = -3; dy <= 2; dy++) {
+                        var pos = origin.offset(dx, dy, dz);
+                        if (!level.getBlockState(pos).isAir() || !level.getBlockState(pos.above()).isAir()) continue;
+                        if (!level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), net.minecraft.core.Direction.UP)) continue;
+                        for (var direction : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                            var side = pos.below().relative(direction);
+                            if (level.getFluidState(side).is(net.minecraft.tags.FluidTags.WATER) && level.getBlockState(side.above()).isAir()) {
+                                double distance = origin.distSqr(pos);
+                                if (distance < best) {
+                                    best = distance;
+                                    this.shore = pos;
+                                    this.water = side;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return this.shore != null;
+        }
+
+        @Override
+        public void tick() {
+            this.timeout--;
+            if (this.casting || this.shore == null || this.water == null) return;
+            if (this.girl.blockPosition().distSqr(this.shore) > 2.0) return;
+            this.casting = true;
+            this.girl.getNavigation().stop();
+            double dx = this.water.getX() + 0.5 - this.girl.getX();
+            double dz = this.water.getZ() + 0.5 - this.girl.getZ();
+            float yaw = (float)(Math.atan2(dz, dx) * 180.0 / Math.PI) - 90.0F;
+            this.girl.setYRot(yaw);
+            this.girl.setYHeadRot(yaw);
+            if (!(this.girl.level() instanceof ServerLevel level)) return;
+            ItemStack rod = new ItemStack(com.trolmastercard.sexmod.Main.LUNA_ROD.get());
+            var params = new net.minecraft.world.level.storage.loot.LootParams.Builder(level)
+                    .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.ORIGIN, this.water.getCenter())
+                    .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.TOOL, rod)
+                    .create(net.minecraft.world.level.storage.loot.parameters.LootContextParamSets.FISHING);
+            var loot = level.getServer().reloadableRegistries().getLootTable(net.minecraft.world.level.storage.loot.BuiltInLootTables.FISHING).getRandomItems(params);
+            boolean food = loot.stream().anyMatch(stack -> stack.has(net.minecraft.core.component.DataComponents.FOOD));
+            java.util.List<String> stages = food ? java.util.List.of("start_fishing", "idle_fishing", "eat_fishing") : java.util.List.of("start_fishing", "idle_fishing");
+            this.girl.beginScript("fishing", stages, () -> {
+                if (!food) {
+                    for (ItemStack stack : loot) this.girl.spawnAtLocation(level, stack);
+                }
+                this.girl.fishingIdle = 0;
+            });
+        }
+    }
 }

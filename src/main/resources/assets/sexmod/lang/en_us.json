@@ -155,9 +155,6 @@
  "action.sexmod.reverse_cowgirl": "Reverse cowgirl",
  "action.sexmod.rich": "Make me rich",
  "action.sexmod.bed": "Bed",
- "action.sexmod.corrupt": "Corruption",
- "action.sexmod.licking": "Cunnilingus",
- "action.sexmod.masturbate": "Masturbate",
  "action.sexmod.double": "Double",
  "gui.sexmod.title": "%s — actions",
  "gui.sexmod.cost": "%s (%s× %s)",
@@ -203,5 +200,6 @@
  "msg.sexmod.request_declined": "%s declined.",
  "msg.sexmod.request_expired": "The request timed out.",
  "msg.sexmod.no_request": "There is no open request.",
- "action.sexmod.storage": "Chest"
+ "action.sexmod.storage": "Chest",
+ "action.sexmod.talk": "Talk"
 }

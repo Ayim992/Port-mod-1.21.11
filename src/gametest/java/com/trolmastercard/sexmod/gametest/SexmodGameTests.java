@@ -56,6 +56,9 @@ public final class SexmodGameTests {
         TESTS.put("allie_lamp_flow", SexmodGameTests::allieFlow);
         TESTS.put("jenny_house_places_template_and_girl", SexmodGameTests::houses);
         TESTS.put("loot_tables_and_guide_book_load", SexmodGameTests::dataAndBook);
+        TESTS.put("slime_hops", SexmodGameTests::slimeHops);
+        TESTS.put("luna_goes_fishing", SexmodGameTests::lunaFishes);
+        TESTS.put("menus_match_the_scope", SexmodGameTests::menus);
         TESTS.put("bee_flies_follows_and_keeps_chest", SexmodGameTests::bee);
         TESTS.put("player_form_proxy_follows_and_reverts", SexmodGameTests::formFollows);
         TESTS.put("player_form_scene_request_flow", SexmodGameTests::formRequest);
@@ -233,6 +236,30 @@ public final class SexmodGameTests {
         var content = com.trolmastercard.sexmod.GuideBook.create().get(net.minecraft.core.component.DataComponents.WRITTEN_BOOK_CONTENT);
         h.assertTrue(content != null && content.pages().size() >= 6, "the guide book should have its pages");
         h.assertTrue(h.getLevel().getServer().registryAccess().lookupOrThrow(Registries.STRUCTURE).get(ResourceKey.create(Registries.STRUCTURE, Main.id("luna_house"))).isPresent(), "luna house structure data must load");
+        h.succeed();
+    }
+
+    private static void slimeHops(GameTestHelper h) {
+        GirlEntity slime = spawn(h, GirlType.SLIME, 8, 8);
+        Vec3 start = slime.position();
+        h.succeedWhen(() -> h.assertTrue(slime.position().distanceTo(start) > 0.8, "the slime girl should hop away from where she started"));
+    }
+
+    private static void lunaFishes(GameTestHelper h) {
+        h.setBlock(10, 0, 8, net.minecraft.world.level.block.Blocks.WATER);
+        GirlEntity luna = spawn(h, GirlType.LUNA, 8, 8);
+        luna.fishingIdle = 5000;
+        h.succeedWhen(() -> h.assertTrue(luna.inScene() && luna.getAnimation().contains("fishing"), "Luna should walk to the water and cast"));
+    }
+
+    private static void menus(GameTestHelper h) {
+        var galath = com.trolmastercard.sexmod.GirlActions.forType(GirlType.GALATH).stream().map(a -> a.id()).toList();
+        h.assertTrue(galath.equals(java.util.List.of("bed", "anal")), "Galath offers only the bed and anal scenes, got " + galath);
+        var bia = com.trolmastercard.sexmod.GirlActions.forType(GirlType.BIA).stream().map(a -> a.id()).toList();
+        h.assertTrue(bia.contains("talk") && bia.contains("anal"), "Bia can talk, got " + bia);
+        for (GirlType type : GirlType.values()) {
+            h.assertTrue(!com.trolmastercard.sexmod.GirlActions.forType(type).isEmpty() || type == GirlType.GALATH, type + " should have scenes");
+        }
         h.succeed();
     }
 

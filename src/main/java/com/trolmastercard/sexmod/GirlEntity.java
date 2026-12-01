@@ -69,6 +69,9 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private final SimpleContainer storage = new SimpleContainer(27);
     private @Nullable BlockPos home;
     private boolean returningHome;
+    private @Nullable Runnable scriptEnd;
+    /** Luna: ticks spent idle without an owner; once high enough she goes fishing. */
+    public int fishingIdle;
     /** Set by PlayerForms while the owner of a player-form character has accepted a scene request. */
     public boolean approvedRequest;
     /** Allie only: 0 not summoned, 1 intro playing, 2 waiting for the wish, 3 vanishing. */
@@ -132,7 +135,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, 0.7) {
             @Override
             public boolean canUse() {
-                return GirlEntity.this.girlType != GirlType.BEE && !GirlEntity.this.hasOwner() && !GirlEntity.this.isReturningHome() && super.canUse();
+                return GirlEntity.this.girlType != GirlType.BEE && GirlEntity.this.girlType != GirlType.SLIME && !GirlEntity.this.hasOwner() && !GirlEntity.this.isReturningHome() && super.canUse();
             }
         });
         this.goalSelector.addGoal(4, new net.minecraft.world.entity.ai.goal.WaterAvoidingRandomFlyingGoal(this, 1.0) {
@@ -141,6 +144,8 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
                 return GirlEntity.this.girlType == GirlType.BEE && !GirlEntity.this.hasOwner() && !GirlEntity.this.isReturningHome() && super.canUse();
             }
         });
+        this.goalSelector.addGoal(4, new CompanionGoals.SlimeHop(this));
+        this.goalSelector.addGoal(4, new CompanionGoals.LunaFishing(this));
         this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0F));
         this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
     }
@@ -378,6 +383,16 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.setAnimation(clip);
     }
 
+    /** Runs a server-side scripted clip chain without a partner, then calls onEnd. */
+    public void beginScript(String id, java.util.List<String> stages, @Nullable Runnable onEnd) {
+        this.scene = new GirlActions.Action(id, null, 0, false, false, stages);
+        this.stage = 0;
+        this.stripping = false;
+        this.scriptEnd = onEnd;
+        this.lockRotation();
+        this.setAnimation(stages.get(0));
+    }
+
     public int summonStage() {
         return this.summonStage;
     }
@@ -564,6 +579,9 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.ejectPassengers();
         this.setAnimation("");
         if (this.girlType == GirlType.ALLIE) this.allieSceneEnded(ended);
+        Runnable end = this.scriptEnd;
+        this.scriptEnd = null;
+        if (end != null) end.run();
     }
 
     private void lockRotation() {
@@ -688,6 +706,8 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             if (clipName.isEmpty()) {
                 if (this.girlType == GirlType.BEE) {
                     clipName = this.hasOwner() && index.has("idle_has_chest") ? "idle_has_chest" : "idle";
+                } else if (this.girlType == GirlType.SLIME) {
+                    clipName = !this.onGround() && index.has("jumpair") ? "jumpair" : "idle";
                 } else if (this.girlType == GirlType.ALLIE) {
                     clipName = this.entityData.get(SUMMON_FIRST) ? "summon_wait" : "summon_normal_wait";
                 } else {

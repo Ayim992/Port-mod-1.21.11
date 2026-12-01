@@ -1,19 +1,97 @@
 package com.trolmastercard.sexmod;
 
-import net.neoforged.bus.api.IEventBus;
 import com.trolmastercard.sexmod.registry.ModSounds;
+import java.util.EnumMap;
+import java.util.Map;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.SpawnEggItem;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+/**
+ * NeoForge entry point. Entity, scene and action layer adapted from wiarty/jenny-mod-26.3 (MIT),
+ * which in turn ports the Jenny Mod / Fapcraft 1.1.0 characters by Schnurri (trolmastercard).
+ */
 @Mod(Main.MODID)
 public class Main {
     public static final String MODID = "sexmod";
     public static final Logger LOGGER = LoggerFactory.getLogger(MODID);
 
+    public static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
+    public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, MODID);
+
+    public static final Map<GirlType, DeferredHolder<EntityType<?>, EntityType<GirlEntity>>> GIRLS = new EnumMap<>(GirlType.class);
+    public static final Map<GirlType, DeferredHolder<Item, Item>> SPAWN_EGGS = new EnumMap<>(GirlType.class);
+
+    static {
+        for (GirlType type : GirlType.values()) {
+            DeferredHolder<EntityType<?>, EntityType<GirlEntity>> entity = ENTITY_TYPES.register(type.id, () -> {
+                ResourceKey<EntityType<?>> key = ResourceKey.create(Registries.ENTITY_TYPE, id(type.id));
+                return EntityType.Builder
+                        .<GirlEntity>of((entityType, level) -> new GirlEntity(entityType, level, type), MobCategory.CREATURE)
+                        .sized(type.width, type.height)
+                        .eyeHeight(type.height * 0.9F)
+                        .build(key);
+            });
+            GIRLS.put(type, entity);
+            SPAWN_EGGS.put(type, ITEMS.register(type.id + "_spawn_egg", () -> {
+                ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id(type.id + "_spawn_egg"));
+                return new SpawnEggItem(new Item.Properties().setId(key).spawnEgg(entity.get()));
+            }));
+        }
+    }
+
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MODID, path);
+    }
+
     public Main(IEventBus modBus) {
+        ENTITY_TYPES.register(modBus);
+        ITEMS.register(modBus);
         ModSounds.SOUNDS.register(modBus);
+        modBus.addListener(Main::registerAttributes);
+        modBus.addListener(Main::fillCreativeTab);
+        modBus.addListener(Main::registerPayloads);
         printBanner();
+    }
+
+    private static void registerAttributes(EntityAttributeCreationEvent event) {
+        GIRLS.values().forEach(type -> event.put(type.get(), GirlEntity.createAttributes().build()));
+    }
+
+    private static void fillCreativeTab(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
+            SPAWN_EGGS.values().forEach(egg -> event.accept(egg.get()));
+        }
+    }
+
+    private static void registerPayloads(RegisterPayloadHandlersEvent event) {
+        var registrar = event.registrar("1");
+        registrar.playToServer(ActionPayload.TYPE, ActionPayload.CODEC, (payload, context) -> {
+            if (context.player() instanceof net.minecraft.server.level.ServerPlayer player
+                    && player.level().getEntity(payload.entityId()) instanceof GirlEntity girl) {
+                girl.performAction(player, payload.action());
+            }
+        });
+        registrar.playToServer(AdvancePayload.TYPE, AdvancePayload.CODEC, (payload, context) -> {
+            if (context.player() instanceof net.minecraft.server.level.ServerPlayer player
+                    && player.getVehicle() instanceof GirlEntity girl) {
+                girl.advanceByPlayer(player);
+            }
+        });
     }
 
     private static void printBanner() {

@@ -146,7 +146,8 @@ public final class ClientTestDriver {
         STEPS.add(new Step(5, "close up jenny", mc -> command(mc, "tp @s -7 -60 -3 180 5")));
         STEPS.add(new Step(30, "shot jenny", mc -> shot(mc, "02_jenny_closeup")));
         STEPS.add(new Step(5, "jenny wave", mc -> act(mc, GirlType.JENNY, "wave")));
-        STEPS.add(new Step(12, "shot wave", mc -> shot(mc, "03_jenny_wave")));
+        STEPS.add(new Step(10, "shot wave a", mc -> shot(mc, "03_jenny_wave_a")));
+        STEPS.add(new Step(20, "shot wave b", mc -> shot(mc, "03_jenny_wave_b")));
         STEPS.add(new Step(40, "menu", mc -> {
             GirlEntity girl = find(mc, GirlType.JENNY);
             if (girl != null) mc.setScreen(new ActionScreen(girl));
@@ -199,19 +200,19 @@ public final class ClientTestDriver {
         STEPS.add(new Step(30, "transformed", mc -> shot(mc, "15_transformed_third_person")));
         STEPS.add(new Step(5, "first person", mc -> mc.options.setCameraType(CameraType.FIRST_PERSON)));
         // Houses (place template ignores the biome rule, so all four can be shown on the flat world)
-        STEPS.add(new Step(5, "houses", mc -> command(mc, "tp @s 60 -60 60 0 10")));
-        STEPS.add(new Step(100, "place jenny house", mc -> command(mc, "place structure sexmod:jenny_house 70 -60 80")));
-        STEPS.add(new Step(5, "place bia", mc -> command(mc, "place template sexmod:bia 110 -61 80")));
-        STEPS.add(new Step(5, "place ellie", mc -> command(mc, "place template sexmod:ellie 150 -61 80")));
-        STEPS.add(new Step(5, "place luna", mc -> command(mc, "place template sexmod:luna 200 -61 80")));
-        STEPS.add(new Step(150, "tp to jenny house", mc -> command(mc, "tp @s 66 -57 66 0 20")));
-        STEPS.add(new Step(5, "shot jenny house", mc -> shot(mc, "20_jenny_house")));
-        STEPS.add(new Step(5, "tp to bia house", mc -> command(mc, "tp @s 108 -57 64 0 20")));
-        STEPS.add(new Step(40, "shot bia house", mc -> shot(mc, "21_bia_house")));
-        STEPS.add(new Step(5, "tp to ellie house", mc -> command(mc, "tp @s 148 -52 52 0 25")));
-        STEPS.add(new Step(40, "shot ellie house", mc -> shot(mc, "22_ellie_house")));
-        STEPS.add(new Step(5, "tp to luna house", mc -> command(mc, "tp @s 196 -55 66 0 20")));
-        STEPS.add(new Step(40, "shot luna house", mc -> shot(mc, "23_luna_house")));
+        record House(String label, String command, int x, int z) {}
+        House[] houses = {
+                new House("jenny", "place structure sexmod:jenny_house %d -60 %d", 70, 80),
+                new House("bia", "place template sexmod:bia %d -61 %d", 110, 80),
+                new House("ellie", "place template sexmod:ellie %d -61 %d", 150, 80),
+                new House("luna", "place template sexmod:luna %d -61 %d", 200, 80)};
+        int number = 20;
+        for (House house : houses) {
+            final int n = number++;
+            STEPS.add(new Step(90, "tp near " + house.label(), mc -> command(mc, "tp @s " + (house.x() - 4) + " -55 " + (house.z() - 14) + " 0 20")));
+            STEPS.add(new Step(100, "place " + house.label(), mc -> command(mc, String.format(house.command(), house.x(), house.z()))));
+            STEPS.add(new Step(10, "shot " + house.label(), mc -> shot(mc, String.format("%d_%s_house", n, house.label()))));
+        }
         STEPS.add(new Step(5, "quit", mc -> mc.stop()));
     }
 }

@@ -14,6 +14,6 @@ public class EntityRenderDispatcherMixin {
     /** Scene partners are drawn by the character's rig, so the player entity itself is skipped. */
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
     private <E extends Entity> void sexmod$hideScenePartner(E entity, Frustum frustum, double camX, double camY, double camZ, CallbackInfoReturnable<Boolean> cir) {
-        if (SceneState.hidesPlayer(entity)) cir.setReturnValue(false);
+        if (SceneState.hidesPlayer(entity) || SceneState.hidesOwnProxy(entity)) cir.setReturnValue(false);
     }
 }

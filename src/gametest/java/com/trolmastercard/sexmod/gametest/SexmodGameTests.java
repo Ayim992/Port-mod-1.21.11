@@ -55,6 +55,7 @@ public final class SexmodGameTests {
         TESTS.put("companion_state_survives_save", SexmodGameTests::persistence);
         TESTS.put("allie_lamp_flow", SexmodGameTests::allieFlow);
         TESTS.put("jenny_house_places_template_and_girl", SexmodGameTests::houses);
+        TESTS.put("all_templates_have_sane_blocks", SexmodGameTests::templateBlocks);
         TESTS.put("loot_tables_and_guide_book_load", SexmodGameTests::dataAndBook);
         TESTS.put("slime_hops", SexmodGameTests::slimeHops);
         TESTS.put("luna_goes_fishing", SexmodGameTests::lunaFishes);
@@ -224,6 +225,31 @@ public final class SexmodGameTests {
         h.assertTrue(beds >= 1, "the house should contain a bed (legacy blocks must have been upgraded), found " + beds);
         boolean girl = !level.getEntitiesOfClass(GirlEntity.class, area, g -> g.girlType() == GirlType.JENNY).isEmpty();
         h.assertTrue(girl, "the template's embedded Jenny entity should be loaded");
+        h.succeed();
+    }
+
+    private static void templateBlocks(GameTestHelper h) {
+        var level = h.getLevel();
+        var counts = new java.util.TreeMap<String, Integer>();
+        for (String name : new String[] {"jenny", "ellie", "bia", "luna"}) {
+            var template = level.getStructureManager().getOrCreate(Main.id(name));
+            h.assertTrue(template.getSize().getX() > 1, name + " template should load");
+            var source = level.getServer().createCommandSourceStack().withLevel(level);
+            BlockPos at = h.absolutePos(new BlockPos(0, 6, 60 * (java.util.Arrays.asList("jenny", "ellie", "bia", "luna").indexOf(name) + 1)));
+            for (int cx = at.getX() >> 4; cx <= (at.getX() + template.getSize().getX()) >> 4; cx++) {
+                for (int cz = at.getZ() >> 4; cz <= (at.getZ() + template.getSize().getZ()) >> 4; cz++) level.getChunk(cx, cz);
+            }
+            level.getServer().getCommands().performPrefixedCommand(source, "place template sexmod:" + name + " " + at.getX() + " " + at.getY() + " " + at.getZ());
+            var size = template.getSize();
+            BlockPos.betweenClosedStream(at, at.offset(size.getX(), size.getY(), size.getZ())).forEach(pos -> {
+                String id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString();
+                counts.merge(name + ":" + id, 1, Integer::sum);
+            });
+        }
+        counts.forEach((k, v) -> System.out.println("[templates] " + k + " = " + v));
+        for (String key : counts.keySet()) {
+            h.assertTrue(!key.endsWith(":minecraft:barrier") && !key.endsWith(":minecraft:structure_void") && !key.endsWith(":minecraft:light") && !key.endsWith(":minecraft:jigsaw"), "unexpected block " + key);
+        }
         h.succeed();
     }
 

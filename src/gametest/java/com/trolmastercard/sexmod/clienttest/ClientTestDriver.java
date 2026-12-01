@@ -155,6 +155,10 @@ public final class ClientTestDriver {
             buildCompanionSteps();
             return;
         }
+        if ("skin".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildSkinSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -469,6 +473,35 @@ public final class ClientTestDriver {
         STEPS.add(new Step(5, "armored jenny", mc -> command(mc, "summon sexmod:jenny 0 -60 -3 {NoAI:1b,Rotation:[0f,0f],Items:[{Slot:0b,id:\"minecraft:diamond_sword\",count:1},{Slot:2b,id:\"minecraft:iron_helmet\",count:1},{Slot:3b,id:\"minecraft:iron_chestplate\",count:1},{Slot:4b,id:\"minecraft:golden_leggings\",count:1},{Slot:5b,id:\"minecraft:leather_boots\",count:1}]}")));
         STEPS.add(new Step(5, "look", mc -> command(mc, "tp @s 0 -60 0 180 5")));
         STEPS.add(new Step(40, "shot armor", mc -> shot(mc, "c3_armored_jenny")));
+        STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
+
+
+    private static void buildSkinSteps() {
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "gamerule send_command_feedback false");
+            command(mc, "time set noon");
+            command(mc, "tp @s 0 -60 0 180 5");
+        }));
+        STEPS.add(new Step(3, "write the skin override", mc -> {
+            try {
+                File dir = new File(mc.gameDirectory, "sexmod/player_skin");
+                dir.mkdirs();
+                var image = new java.awt.image.BufferedImage(128, 128, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                for (int x = 0; x < 128; x++) {
+                    for (int y = 0; y < 128; y++) image.setRGB(x, y, ((x + y) / 8) % 2 == 0 ? 0xFFFF00FF : 0xFFFFFF00);
+                }
+                javax.imageio.ImageIO.write(image, "png", new File(dir, "Steve.png"));
+                com.trolmastercard.sexmod.client.PlayerSkinOverride.reset();
+                System.out.println("[clienttest] override applies=" + com.trolmastercard.sexmod.client.PlayerSkinOverride.applies() + " slim=" + com.trolmastercard.sexmod.client.PlayerSkinOverride.slim());
+            } catch (Exception e) {
+                System.out.println("[clienttest] could not write the skin: " + e);
+            }
+        }));
+        STEPS.add(new Step(3, "summon ellie", mc -> command(mc, "summon sexmod:ellie 0 -60 -3 {NoAI:1b,Rotation:[0f,0f]}")));
+        STEPS.add(new Step(40, "scene", mc -> act(mc, GirlType.ELLIE, "missionary")));
+        STEPS.add(new Step(5, "third person", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT)));
+        STEPS.add(new Step(150, "shot", mc -> shot(mc, "s0_skin_override")));
         STEPS.add(new Step(5, "quit", mc -> mc.stop()));
     }
 

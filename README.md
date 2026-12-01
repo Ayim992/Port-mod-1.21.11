@@ -14,7 +14,7 @@ Stack: NeoForge 21.11.48, GeckoLib 5.4.6, JDK 21.
 ./gradlew build                 # jar in build/libs
 ./gradlew runGameTestServer     # 46 headless behaviour tests
 xvfb-run ./gradlew runClientTest   # dev-only: screenshots in run/screenshots (software GL)
-                                   #   -PclienttestMode=wardrobe|hud|galath|companion|agegate for the focused runs
+                                   #   -PclienttestMode=wardrobe|hud|galath|companion|skin|agegate for the focused runs
 ```
 
 See `PORTING.md` for what is ported, what was left out on purpose, and how each part was checked.

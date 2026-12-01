@@ -77,6 +77,12 @@ public final class ClientSetup {
             }
         }
 
+        /** A new world or server: look for a changed skin override file again. */
+        @SubscribeEvent
+        public static void onJoin(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingIn event) {
+            PlayerSkinOverride.reset();
+        }
+
         /** Girl wand, left click on a character: copies her wardrobe code to the clipboard (the original's "code$parts"). */
         @SubscribeEvent
         public static void wandCopy(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {

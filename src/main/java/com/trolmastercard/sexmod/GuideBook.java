@@ -30,7 +30,7 @@ public final class GuideBook {
             "GALATH'S COIN\nHold use on the coin for four seconds to call her; use it on her to send her back.\nHer menu: cowgirl, anal, bed and ride. While riding, look to steer, Jump boosts (three charges), Shift gets off.\nWake up in the morning with her coin and she waits by the bed and asks.",
             "OTHER ITEMS\nAllies Lamp: summon Allie, three wishes.\nFind it in dungeon, mineshaft, pyramid and mansion chests.\nLuna's rod: a fishing rod with 64 uses.\nGirl wand: right-click a girl to hide or show parts of her model, left-click to copy her wardrobe code, Paste in the wardrobe to use one.",
             "WORLD\nGirls live in houses: Jenny in plains and forests, Ellie in taigas and dark forests, Bia in birch forests, Luna on the ocean.\nSlime girls roam swamps, bees roam forests.",
-            "CONFIG AND COMMANDS\nconfig/sexmod-common.toml: house generation, skin loading, flying.\nsexmod-client.toml and /futa true|false: Galath's futa bones."
+            "CONFIG AND COMMANDS\nconfig/sexmod-common.toml: house generation, skin loading, flying.\nsexmod-client.toml and /futa true|false: Galath's futa bones.\nPut steve.png (wide arms) or alex.png (slim) in sexmod/player_skin/ to use that skin on the characters during scenes."
     };
 
     private GuideBook() {}

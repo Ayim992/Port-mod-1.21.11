@@ -62,17 +62,30 @@ public class Main {
         return Identifier.fromNamespaceAndPath(MODID, path);
     }
 
-    public Main(IEventBus modBus) {
+    public Main(IEventBus modBus, net.neoforged.fml.ModContainer container) {
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.COMMON, Config.SPEC);
         ENTITY_TYPES.register(modBus);
         ITEMS.register(modBus);
         ModSounds.SOUNDS.register(modBus);
         com.trolmastercard.sexmod.registry.ModComponents.COMPONENTS.register(modBus);
+        com.trolmastercard.sexmod.worldgen.ModStructures.TYPES.register(modBus);
+        com.trolmastercard.sexmod.worldgen.ModStructures.PIECES.register(modBus);
+        modBus.addListener(Main::registerSpawnPlacements);
         ModEffects.EFFECTS.register(modBus);
         ModEffects.POTIONS.register(modBus);
         modBus.addListener(Main::registerAttributes);
         modBus.addListener(Main::fillCreativeTab);
         modBus.addListener(Main::registerPayloads);
         printBanner();
+    }
+
+    private static void registerSpawnPlacements(net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent event) {
+        for (GirlType type : new GirlType[] {GirlType.SLIME, GirlType.BEE}) {
+            event.register(GIRLS.get(type).get(), net.minecraft.world.entity.SpawnPlacementTypes.ON_GROUND,
+                    net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    net.minecraft.world.entity.Mob::checkMobSpawnRules,
+                    net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent.Operation.REPLACE);
+        }
     }
 
     private static void registerAttributes(EntityAttributeCreationEvent event) {

@@ -1,0 +1,10 @@
+{
+ "type": "sexmod:girl_house",
+ "biomes": "#sexmod:has_bia_house",
+ "step": "surface_structures",
+ "spawn_overrides": {},
+ "terrain_adaptation": "beard_box",
+ "template": "sexmod:bia",
+ "max_height_diff": 2,
+ "on_water": false
+}

@@ -1,0 +1,10 @@
+{
+ "type": "sexmod:girl_house",
+ "biomes": "#sexmod:has_ellie_house",
+ "step": "surface_structures",
+ "spawn_overrides": {},
+ "terrain_adaptation": "beard_box",
+ "template": "sexmod:ellie",
+ "max_height_diff": 9,
+ "on_water": false
+}

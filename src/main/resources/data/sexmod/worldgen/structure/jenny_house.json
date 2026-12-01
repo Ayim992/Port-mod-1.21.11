@@ -1,0 +1,10 @@
+{
+ "type": "sexmod:girl_house",
+ "biomes": "#sexmod:has_jenny_house",
+ "step": "surface_structures",
+ "spawn_overrides": {},
+ "terrain_adaptation": "beard_box",
+ "template": "sexmod:jenny",
+ "max_height_diff": 1,
+ "on_water": false
+}

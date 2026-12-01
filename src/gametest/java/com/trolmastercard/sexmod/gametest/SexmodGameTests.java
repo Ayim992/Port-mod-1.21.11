@@ -53,6 +53,7 @@ public final class SexmodGameTests {
         TESTS.put("equipment_applies_and_validates", SexmodGameTests::equipment);
         TESTS.put("companion_state_survives_save", SexmodGameTests::persistence);
         TESTS.put("allie_lamp_flow", SexmodGameTests::allieFlow);
+        TESTS.put("jenny_house_places_template_and_girl", SexmodGameTests::houses);
     }
 
     private SexmodGameTests() {}
@@ -200,6 +201,20 @@ public final class SexmodGameTests {
         h.assertTrue(copy.home() != null && copy.home().equals(girl.home()), "home should survive saving");
         h.assertTrue(copy.inventory().getItem(GirlInventory.FEET).is(Items.IRON_BOOTS), "equipment should survive saving");
         h.assertTrue(copy.getItemBySlot(EquipmentSlot.FEET).is(Items.IRON_BOOTS), "loaded equipment should be worn");
+        h.succeed();
+    }
+
+    private static void houses(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos at = h.absolutePos(new BlockPos(8, 1, 8));
+        var source = level.getServer().createCommandSourceStack().withLevel(level).withPosition(Vec3.atCenterOf(at));
+        level.getServer().getCommands().performPrefixedCommand(source, "place structure sexmod:jenny_house " + at.getX() + " " + at.getY() + " " + at.getZ());
+        AABB area = new AABB(at).inflate(20.0);
+        long beds = BlockPos.betweenClosedStream(BlockPos.containing(area.minX, area.minY, area.minZ), BlockPos.containing(area.maxX, area.maxY, area.maxZ))
+                .filter(pos -> level.getBlockState(pos).is(net.minecraft.tags.BlockTags.BEDS)).count();
+        h.assertTrue(beds >= 1, "the house should contain a bed (legacy blocks must have been upgraded), found " + beds);
+        boolean girl = !level.getEntitiesOfClass(GirlEntity.class, area, g -> g.girlType() == GirlType.JENNY).isEmpty();
+        h.assertTrue(girl, "the template's embedded Jenny entity should be loaded");
         h.succeed();
     }
 

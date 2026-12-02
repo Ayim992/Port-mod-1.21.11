@@ -72,6 +72,7 @@ public final class ClientSetup {
             event.registerAboveAll(Main.id("horny_meter"), HornyMeter::render);
             event.registerAboveAll(Main.id("transition"), TransitionOverlay::render);
             event.registerAboveAll(Main.id("galath_flight"), FlightHud::render);
+            event.registerAboveAll(Main.id("galath_escape"), EscapeHud::render);
         }
     }
 
@@ -118,6 +119,7 @@ public final class ClientSetup {
         public static void tick(ClientTickEvent.Post event) {
             Minecraft client = Minecraft.getInstance();
             HornyMeter.tick(client);
+            EscapeHud.tick(client);
             TransitionOverlay.tick();
             boolean inScene = SceneState.localPlayerInScene();
             if (inScene && cameraBeforeScene == null) {

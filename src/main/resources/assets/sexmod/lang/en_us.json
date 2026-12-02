@@ -324,5 +324,7 @@
  "msg.sexmod.lair.nether": "goblin lairs don't exist in the Nether",
  "msg.sexmod.lair.end": "goblin lairs don't exist in the End",
  "msg.sexmod.lair.none": "No nearby goblin lair found uwu",
- "msg.sexmod.lair.found": "goblin lair found at %1$s %2$s %3$s"
+ "msg.sexmod.lair.found": "goblin lair found at %1$s %2$s %3$s",
+ "death.attack.sexmod.succubus": "%1$s was drained dry",
+ "death.attack.sexmod.succubus.player": "%1$s was drained dry by %2$s"
 }

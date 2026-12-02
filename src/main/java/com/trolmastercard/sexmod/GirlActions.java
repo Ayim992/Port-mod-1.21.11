@@ -85,6 +85,9 @@ public final class GirlActions {
         add(GirlType.GALATH, scene("anal", null, 0, false, "corrupt_intro", "corrupt_slow", "corrupt_hard", "corrupt_cum"));
         add(GirlType.GALATH, scene("bed", null, 0, false, "bed_slow", "bed_fast", "bed_cum"));
         add(GirlType.GALATH, new Action(RIDE, null, 0, false, false, List.of("controlled_flight")));
+        // her wild pounce (the escape minigame runs against it) and the taming scene of a knocked-out Galath: no menu offers these
+        add(GirlType.GALATH, scene("rape", null, 0, false, "rape_intro", "rape0", "rape_cum"));
+        add(GirlType.GALATH, scene("corrupt", null, 0, false, "corrupt_intro", "corrupt_slow", "corrupt_hard", "corrupt_cum", "give_coin"));
 
         // Kobold: customers pay three gold ingots and an iron pickaxe (after the payment clip); only her master gets the mating press.
         Extras kobold = new Extras(Items.IRON_PICKAXE, 1, false, "paymentBackpack");
@@ -101,7 +104,7 @@ public final class GirlActions {
     }
 
     /** Scenes that no menu offers. */
-    public static final java.util.Set<String> HIDDEN = java.util.Set.of("breeding");
+    public static final java.util.Set<String> HIDDEN = java.util.Set.of("breeding", "rape", "corrupt");
     /** The goblin's use-her and take-your-stuff-back choices of the caught thief. */
     public static final String USE_HER = "use_her";
     public static final String TAKE_STUFF = "take_stuff";
@@ -110,14 +113,19 @@ public final class GirlActions {
     private static final List<String[]> VARIANTS = List.of(
             new String[] {"goblin", "paizuri_slow", "paizuri_slow2"}, new String[] {"goblin", "paizuri_fast", "paizuri_fast_countinues"},
             new String[] {"goblin", "nelson_slow", "nelson_slow2"}, new String[] {"goblin", "nelson_fasts", "nelson_fastc"},
-            new String[] {"goblin", "breeding_slow_1l", "breeding_slow_1r"}, new String[] {"goblin", "breeding_fast_1s", "breeding_fast_1c"});
+            new String[] {"goblin", "breeding_slow_1l", "breeding_slow_1r"}, new String[] {"goblin", "breeding_fast_1s", "breeding_fast_1c"},
+            // Galath's rape and cowgirl loops cycle through their three poses (rape_switch keeps the next one different)
+            new String[] {"galath", "rape0", "rape1", "rape2"}, new String[] {"galath", "cowgirl0", "cowgirl1", "cowgirl2"});
 
     /** The pose to continue with after a loop ends: half the time the sister pose, otherwise null (keep this one). */
     public static @Nullable String variantOf(GirlType type, String clip, net.minecraft.util.RandomSource random) {
         for (String[] group : VARIANTS) {
             if (!group[0].equals(type.id)) continue;
             for (int i = 1; i < group.length; i++) {
-                if (group[i].equalsIgnoreCase(clip) && random.nextBoolean()) return group[i == 1 ? 2 : 1];
+                if (!group[i].equalsIgnoreCase(clip)) continue;
+                if (group.length == 3 && !random.nextBoolean()) return null;
+                int other = 1 + random.nextInt(group.length - 2);
+                return group[other >= i ? other + 1 : other];
             }
         }
         return null;

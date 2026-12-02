@@ -36,10 +36,11 @@ import org.jspecify.annotations.Nullable;
  * (which raise wither-skeleton guards) and a sword dash; once her health runs out, or her own energy ball is sent back
  * at her, she is knocked out and yields. A tamed Galath follows, fights hostile mobs for her master, gives rides and can
  * be sent back into her coin.
- * Not ported: the original's pounce attack and the paralysis-then-"corrupt" taming scene.
+ * Her pounce (hover, swoop, grab, the scene with its escape minigame and the lethal climax) and the taming "corrupt" scene of a
+ * knocked-out one are here too.
  */
 public final class GalathBrain {
-    public enum State { IDLE, CHANGE_POSITION, SUMMON_SKELETON, ATTACK, KNOCKED_AIR, KNOCKED_GROUND, STAND_UP, DESUMMON }
+    public enum State { IDLE, CHANGE_POSITION, SUMMON_SKELETON, ATTACK, POUNCE_PREPARE, POUNCE_CHARGE, KNOCKED_AIR, KNOCKED_GROUND, STAND_UP, DESUMMON }
 
     public static final int PARALYSIS_TICKS = 1200;
     public static final int MAX_BOOST_CHARGES = 3;
@@ -48,6 +49,14 @@ public final class GalathBrain {
     private static final int BOOST_WINDUP = 13;
     private static final double BOOST_SPEED = 3.0;
     private static final int OWNER_GONE_TICKS = 60;
+    /** The pounce: she hovers for 48 ticks, then swoops at the player at one block per tick. */
+    private static final int POUNCE_WAIT = 48;
+    private static final int POUNCE_COOLDOWN = 400;
+    private static final double GRAB_RANGE = 0.65;
+    /** In the climax the wild one drains the player for good, 15 ticks in. */
+    private static final int LETHAL_TICK = 15;
+    private static final net.minecraft.resources.ResourceKey<net.minecraft.world.damagesource.DamageType> SUCCUBUS = net.minecraft.resources.ResourceKey.create(
+            net.minecraft.core.registries.Registries.DAMAGE_TYPE, Main.id("succubus"));
 
     private final GirlEntity galath;
     private State state = State.IDLE;
@@ -62,6 +71,14 @@ public final class GalathBrain {
     private int boostRegen;
     private double boostSpeed;
     private int ownerGone;
+    private int pounceCooldown = 200;
+    private @Nullable Vec3 chargeFrom;
+    private @Nullable Vec3 chargeTo;
+    private double chargeLength;
+    private double chargeT;
+    private boolean rapeActive;
+    private int lethal = -1;
+    private boolean taming;
     private final ServerBossEvent bossBar = new ServerBossEvent(Component.translatable("entity.sexmod.galath"),
             BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
 
@@ -126,6 +143,7 @@ public final class GalathBrain {
             return;
         }
         if (this.galath.hasOwner() && this.tickMaster(level)) return;
+        if (this.rapeActive) this.tickRape(level);
         if (this.galath.isFlightRide()) {
             this.tickRide(level);
             return;
@@ -141,7 +159,8 @@ public final class GalathBrain {
             return;
         }
         this.ticks++;
-        this.faceTowards(target.position());
+        if (this.pounceCooldown > 0) this.pounceCooldown--;
+        if (this.state != State.POUNCE_CHARGE) this.faceTowards(target.position());
         switch (this.state) {
             case IDLE -> {
                 this.galath.playSound(ModSounds.GIRLS_GALATH_DIALOG_DIALOG1.get(), 1.0F, 1.0F);
@@ -150,6 +169,8 @@ public final class GalathBrain {
             case CHANGE_POSITION -> this.tickGlide(target);
             case SUMMON_SKELETON -> this.tickSummon(level, target);
             case ATTACK -> this.tickAttack(level, target);
+            case POUNCE_PREPARE -> this.tickPounceWait(target);
+            case POUNCE_CHARGE -> this.tickPounceCharge(level, target);
             default -> this.toIdle();
         }
     }
@@ -223,6 +244,10 @@ public final class GalathBrain {
                 this.galath.setActionClip(this.mirror ? "summon_skeletonMirrored" : "summon_skeleton");
             }
             case ATTACK -> this.galath.setActionClip("attack");
+            case POUNCE_PREPARE -> {
+                this.chargeFrom = null;
+                this.galath.setActionClip("rape_prepare");
+            }
             default -> {}
         }
     }
@@ -244,8 +269,177 @@ public final class GalathBrain {
         }
         List<State> options = new ArrayList<>(List.of(State.ATTACK, State.ATTACK, State.CHANGE_POSITION));
         if (!this.galath.hasOwner() && this.guards.size() < 2) options.add(State.SUMMON_SKELETON);
+        if (!this.galath.hasOwner() && this.pounceCooldown <= 0 && this.pounceTarget() != null) options.add(State.POUNCE_PREPARE);
         options.remove(finished);
         this.begin(options.get(this.galath.getRandom().nextInt(options.size())));
+    }
+
+    // --- the pounce (the original's RAPE flight action) ---------------------------------------------------
+
+    /** Starts the hover before a pounce on this player (the flight chooser does this by itself now and then). */
+    public void pounce(ServerPlayer target) {
+        this.targetId = target.getUUID();
+        this.pounceCooldown = 0;
+        this.begin(State.POUNCE_PREPARE);
+    }
+
+    /** Only a player standing on the ground, not already in someone's scene, can be pounced on. */
+    private @Nullable ServerPlayer pounceTarget() {
+        if (this.targetId == null || !(this.galath.level() instanceof ServerLevel level)) return null;
+        if (level.getEntity(this.targetId) instanceof ServerPlayer player && isSurvival(player) && player.onGround() && !player.isPassenger()
+                && !com.trolmastercard.sexmod.form.PlayerForms.isTransformed(player)) return player;
+        return null;
+    }
+
+    private void tickPounceWait(LivingEntity target) {
+        this.galath.setDeltaMovement(this.galath.getDeltaMovement().scale(0.5));
+        if (this.ticks < POUNCE_WAIT) return;
+        this.state = State.POUNCE_CHARGE;
+        this.ticks = 0;
+        this.galath.setActionClip("rape_charge");
+        this.chargeFrom = this.galath.position();
+        this.chargeTo = target.position().add(0.0, target.getEyeHeight() / 2.0, 0.0);
+        this.chargeLength = Math.max(1.0, this.chargeFrom.distanceTo(this.chargeTo));
+        this.chargeT = 0.0;
+        this.faceTowards(this.chargeTo);
+        this.galath.setDeltaMovement(Vec3.ZERO);
+    }
+
+    /**
+     * The swoop: down to the player's chest along an eased curve and on past him back up to the height she came from.
+     * Anyone grounded within 0.65 blocks of her on the way is grabbed.
+     */
+    private void tickPounceCharge(ServerLevel level, LivingEntity target) {
+        if (this.chargeFrom == null || this.chargeTo == null) {
+            this.begin(State.CHANGE_POSITION);
+            return;
+        }
+        Vec3 here = this.galath.position();
+        for (ServerPlayer player : level.getEntitiesOfClass(ServerPlayer.class, this.galath.getBoundingBox().inflate(GRAB_RANGE),
+                other -> other.isAlive() && other.onGround() && isSurvival(other) && !other.isPassenger() && !com.trolmastercard.sexmod.form.PlayerForms.isTransformed(other))) {
+            this.grab(level, player);
+            return;
+        }
+        // while she is still above the first half the target is tracked
+        if (this.chargeT < 0.9) this.chargeTo = target.position().add(0.0, target.getEyeHeight() / 2.0, 0.0);
+        this.chargeT += 1.0 / this.chargeLength;
+        Vec3 from = this.chargeFrom;
+        Vec3 to = this.chargeTo;
+        Vec3 past = new Vec3(to.x + (to.x - from.x), from.y, to.z + (to.z - from.z));
+        Vec3 point;
+        if (this.chargeT <= 1.0) {
+            double t = this.chargeT;
+            double eased = t < 0.5 ? 2.0 * t * t : 1.0 - Math.pow(-2.0 * t + 2.0, 2.0) / 2.0;
+            point = new Vec3(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * eased, from.z + (to.z - from.z) * t);
+        } else if (this.chargeT <= 2.0) {
+            double t = this.chargeT - 1.0;
+            point = new Vec3(to.x + (past.x - to.x) * t, to.y + (past.y - to.y) * t * t * t, to.z + (past.z - to.z) * t);
+        } else {
+            this.pounceCooldown = POUNCE_COOLDOWN / 4;
+            this.begin(State.CHANGE_POSITION);
+            return;
+        }
+        this.galath.setPos(point);
+        this.galath.setDeltaMovement(point.subtract(here));
+    }
+
+    /** She caught a player: her skeletons vanish and the scene begins; the player cannot get out of it except through the escape minigame. */
+    private void grab(ServerLevel level, ServerPlayer player) {
+        this.clearGuards();
+        this.chargeFrom = null;
+        this.chargeTo = null;
+        this.galath.setDeltaMovement(Vec3.ZERO);
+        this.galath.setPos(player.getX(), player.getY(), player.getZ());
+        this.faceTowards(player.position().add(player.getLookAngle().scale(-1.0)));
+        this.rapeActive = true;
+        this.lethal = -1;
+        this.galath.setSceneLocked(true);
+        this.galath.beginHiddenScene(player, "rape");
+        if (!this.galath.inScene()) {
+            this.rapeActive = false;
+            this.galath.setSceneLocked(false);
+            this.begin(State.CHANGE_POSITION);
+        }
+    }
+
+    private @Nullable ServerPlayer partner() {
+        return this.galath.getFirstPassenger() instanceof ServerPlayer player ? player : null;
+    }
+
+    private net.minecraft.world.damagesource.DamageSource succubus(ServerLevel level) {
+        return new net.minecraft.world.damagesource.DamageSource(level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE).getOrThrow(SUCCUBUS), this.galath);
+    }
+
+    /** The climax of the wild scene is lethal. */
+    private void tickRape(ServerLevel level) {
+        if (this.lethal < 0) return;
+        if (--this.lethal > 0) return;
+        this.lethal = -1;
+        ServerPlayer player = this.partner();
+        if (player != null) {
+            player.invulnerableTime = 0;
+            player.hurtServer(level, this.succubus(level), 2.1474836E9F);
+        }
+    }
+
+    /** Server-side keyframe effects of her clips. */
+    public void onCue(String cue) {
+        if (!this.rapeActive || !(this.galath.level() instanceof ServerLevel level)) return;
+        ServerPlayer player = this.partner();
+        if (player == null) return;
+        switch (cue) {
+            case "poundRape", "rapeHurt" -> {
+                // one point of health per thrust, never the last one (that is the climax's), and she feeds on it
+                if (player.isCreative() || player.getHealth() - 1.0F <= 0.0F || this.lethal >= 0) return;
+                player.invulnerableTime = 0;
+                player.hurtServer(level, this.succubus(level), 1.0F);
+                if (cue.equals("poundRape")) this.galath.heal(1.5F);
+            }
+            case "rape_switch" -> {
+                if (player.getHealth() - 1.0F <= 0.0F) this.galath.goToStage("rape_cum");
+            }
+            default -> {
+            }
+        }
+    }
+
+    public void onClip(String clip) {
+        switch (clip.toLowerCase()) {
+            case "rape_cum" -> {
+                if (this.rapeActive) this.lethal = LETHAL_TICK;
+            }
+            case "give_coin" -> this.taming = true;
+            default -> {
+            }
+        }
+    }
+
+    /** The player pressed their way out of the wild scene (the escape minigame was won): she backs off and lets go. */
+    public void escape(ServerPlayer player) {
+        if (!this.rapeActive || this.partner() != player || this.lethal >= 0) return;
+        this.galath.cutScene();
+    }
+
+    public boolean rapeActive() {
+        return this.rapeActive;
+    }
+
+    /** A scene of hers ended: after the pounce she lets go and glides off; the taming scene gives the coin when it was seen through. */
+    public void onSceneEnded(com.trolmastercard.sexmod.GirlActions.@Nullable Action ended, @Nullable ServerPlayer partner) {
+        if (ended == null) return;
+        if (ended.id().equals("rape")) {
+            this.rapeActive = false;
+            this.lethal = -1;
+            this.pounceCooldown = POUNCE_COOLDOWN;
+            if (partner != null && partner.isAlive()) {
+                partner.teleportTo(partner.getX(), Math.ceil(partner.getY()) + 1.0, partner.getZ());
+                partner.invulnerableTime = 40;
+            }
+            this.begin(State.CHANGE_POSITION);
+        } else if (ended.id().equals("corrupt") && this.galath.isParalyzed() && !this.galath.hasOwner()) {
+            if (this.taming && partner != null) this.completeTaming(partner);
+            this.taming = false;
+        }
     }
 
     private void setSword(boolean drawn) {
@@ -446,20 +640,24 @@ public final class GalathBrain {
         return this.galath.isParalyzed() && this.state == State.KNOCKED_GROUND && !this.galath.hasOwner() && !this.galath.inScene();
     }
 
-    /** The player walked up and right-clicked her: she hands over her coin and swears to serve. */
+    /** The player walked up and right-clicked her: the taming scene begins, and its end gives him the coin. */
     public void surrender(ServerPlayer player) {
         if (!this.canSurrender()) return;
-        this.galath.beginScript("give_coin", List.of("give_coin"), () -> {
-            this.galath.setParalyzed(false);
-            this.galath.setOwner(player.getUUID());
-            this.galath.setHealth(this.galath.getMaxHealth());
-            this.galath.setNoGravity(true);
-            this.toIdle();
-            ItemStack coin = new ItemStack(Main.GALATH_COIN.get());
-            GalathCoinItem.bind(coin, player.getUUID(), this.galath.getHealth());
-            if (!player.getInventory().add(coin)) player.drop(coin, false);
-            player.displayClientMessage(Component.translatable("msg.sexmod.galath_coin_given"), false);
-        });
+        this.taming = false;
+        this.galath.beginHiddenScene(player, "corrupt");
+    }
+
+    /** She yields for good: he gets her coin and is her master. */
+    private void completeTaming(ServerPlayer player) {
+        this.galath.setParalyzed(false);
+        this.galath.setOwner(player.getUUID());
+        this.galath.setHealth(this.galath.getMaxHealth());
+        this.galath.setNoGravity(true);
+        this.toIdle();
+        ItemStack coin = new ItemStack(Main.GALATH_COIN.get());
+        GalathCoinItem.bind(coin, player.getUUID(), this.galath.getHealth());
+        if (!player.getInventory().add(coin)) player.drop(coin, false);
+        player.displayClientMessage(Component.translatable("msg.sexmod.galath_coin_given"), false);
     }
 
     // --- summon / de-summon ----------------------------------------------------------------------------

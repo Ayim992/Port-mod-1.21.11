@@ -95,6 +95,7 @@ public final class SexmodGameTests {
         TESTS.put("tribe_fells_a_tree_and_stores_the_loot", SexmodGameTests::tribeFells);
         TESTS.put("tribe_rests_at_night_and_leader_fights", SexmodGameTests::tribeRestAndFight);
         GoblinGameTests.add(TESTS);
+        GalathGameTests.add(TESTS);
     }
 
     private SexmodGameTests() {}
@@ -427,7 +428,8 @@ public final class SexmodGameTests {
     }
 
     private static void menus(GameTestHelper h) {
-        var galath = com.trolmastercard.sexmod.GirlActions.forType(GirlType.GALATH).stream().map(a -> a.id()).toList();
+        var galath = com.trolmastercard.sexmod.GirlActions.forType(GirlType.GALATH).stream().map(a -> a.id())
+                .filter(id -> !com.trolmastercard.sexmod.GirlActions.HIDDEN.contains(id)).toList();
         h.assertTrue(galath.equals(java.util.List.of("cowgirl", "anal", "bed", "ride")), "Galath's menu is cowgirl, anal, bed and ride, got " + galath);
         var cowgirl = com.trolmastercard.sexmod.GirlActions.find(GirlType.GALATH, "cowgirl");
         h.assertTrue(cowgirl != null && cowgirl.stages().equals(java.util.List.of("cowgirl_intro", "cowgirl0", "cowgirl1", "cowgirl2", "cowgirl_cum")), "her cowgirl chain uses the restored clips");
@@ -578,9 +580,13 @@ public final class SexmodGameTests {
                 .thenWaitUntil(() -> h.assertTrue(galath.galathBrain().canSurrender(), "she lands and waits on the ground"))
                 .thenExecute(() -> {
                     galath.galathBrain().surrender(player);
-                    h.assertTrue(galath.inScene() && !galath.hasOwner(), "accepting plays the coin scene first");
+                    h.assertTrue(galath.inScene() && !galath.hasOwner() && galath.getAnimation().equals("corrupt_intro") && player.getVehicle() == galath,
+                            "he takes her surrender in the corrupt scene, got " + galath.getAnimation());
                 })
-                .thenWaitUntil(() -> h.assertTrue(galath.hasOwner() && !galath.isParalyzed() && !galath.inScene(), "after the scene she is his"))
+                .thenWaitUntil(() -> {
+                    galath.advanceByPlayer(player);
+                    h.assertTrue(galath.hasOwner() && !galath.isParalyzed() && !galath.inScene(), "after the scene (and its coin) she is his, was " + galath.getAnimation());
+                })
                 .thenExecute(() -> {
                     h.assertTrue(player.getUUID().equals(galath.getOwnerId()), "the victor is her master");
                     var soul = soulOf(player);

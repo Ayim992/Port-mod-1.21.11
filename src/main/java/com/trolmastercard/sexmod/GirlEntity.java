@@ -122,6 +122,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private int nextAttack;
     /** Kobold: ticks until the mating press lays an egg for the partner, and who the partner is. */
     private int eggTicks;
+    private boolean sceneLocked;
     private @Nullable UUID scenePartner;
     /** The roll after a bee scene; replaceable so tests can decide it. */
     public java.util.function.BooleanSupplier tameRoll = () -> this.random.nextBoolean();
@@ -302,6 +303,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private void setAnimation(String clip) {
         if (this.girlType == GirlType.KOBOLD && "mating_press_cum".equals(clip)) this.eggTicks = 132;
         if (this.goblinBrain != null && !clip.isEmpty()) this.goblinBrain.queen().onClip(clip);
+        if (this.galathBrain != null && !clip.isEmpty()) this.galathBrain.onClip(clip);
         this.entityData.set(ANIMATION, clip);
         this.entityData.set(ANIMATION_SEQ, this.getAnimationSeq() + 1);
         this.stageTicks = 0;
@@ -706,6 +708,11 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     /** A scene started by the character herself (the goblin queen's breeding): no menu, payment or bed. */
     public void beginGoblinScene(ServerPlayer player, String actionId) {
+        this.beginHiddenScene(player, actionId);
+    }
+
+    /** A scene that no menu offers, started by the character herself (Galath's pounce and taming scenes, the goblin queen's breeding). */
+    public void beginHiddenScene(ServerPlayer player, String actionId) {
         GirlActions.Action action = GirlActions.find(this.girlType, actionId);
         if (action != null && !this.inScene() && !player.isPassenger() && !this.isVehicle()) this.startScene(player, action);
     }
@@ -953,8 +960,14 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         }
 
         if (this.scene.partner() && !this.stripping && !this.isVehicle() && this.stage >= 0) {
-            this.endScene();
-            return;
+            Player held = this.sceneLocked && this.scenePartner != null ? this.level().getPlayerByUUID(this.scenePartner) : null;
+            if (held != null && held.isAlive()) {
+                // a held partner cannot step out of the scene
+                held.startRiding(this, true, false);
+            } else {
+                this.endScene();
+                return;
+            }
         }
         this.getNavigation().stop();
         this.setYRot(this.sceneYaw);
@@ -969,6 +982,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         }
         int clipTicks = Math.max(1, Math.round(clip.seconds() * 20.0F));
         Integer cap = AnimationIndex.cap(this.girlType, this.getAnimation());
+        this.fireCues(clip, clipTicks);
         if (!clip.loops()) {
             if (this.stageTicks >= (cap == null ? clipTicks : Math.min(clipTicks, cap))) this.nextStage();
         } else if (this.stageTicks % clipTicks == 0) {
@@ -976,6 +990,48 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             String variant = GirlActions.variantOf(this.girlType, this.getAnimation(), this.random);
             if (variant != null) this.setAnimation(variant);
         }
+    }
+
+    /** The keyframe effects of the clip that this tick passed, as the server sees them (the clients play the sounds from the same keyframes). */
+    private void fireCues(AnimationIndex.Clip clip, int clipTicks) {
+        if (clip.cues().isEmpty() || this.galathBrain == null) return;
+        int now = this.stageTicks;
+        int before = now - 1;
+        for (AnimationIndex.Cue cue : clip.cues()) {
+            boolean fires;
+            if (clip.loops()) {
+                int phase = now % clipTicks;
+                int prev = before % clipTicks;
+                fires = phase > prev ? cue.tick() > prev && cue.tick() <= phase : cue.tick() > prev || cue.tick() <= phase;
+                if (cue.tick() >= clipTicks) fires = false;
+            } else {
+                fires = cue.tick() > before && cue.tick() <= now;
+            }
+            if (fires) this.galathBrain.onCue(cue.name());
+        }
+    }
+
+    /** Whether the scene's partner is held on the character: the original anchored and locked the player (the wild pounce). */
+    public void setSceneLocked(boolean locked) {
+        this.sceneLocked = locked;
+    }
+
+    public boolean sceneLocked() {
+        return this.sceneLocked;
+    }
+
+    /** Jumps the running scene to the stage that plays the named clip (the original's cum actions). */
+    public void goToStage(String clip) {
+        if (this.scene == null) return;
+        int index = this.scene.stages().indexOf(clip);
+        if (index < 0) return;
+        this.stage = index;
+        this.setAnimation(clip);
+    }
+
+    /** Ends the running scene right now (the player got away, or the scene was cut short). */
+    public void cutScene() {
+        if (this.scene != null) this.endScene();
     }
 
     // --- wild advances (bee, pregnant slime girl): she asks, the player answers ---------------------------
@@ -1202,8 +1258,13 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.scene = null;
         this.stripping = false;
         this.stage = 0;
+        this.sceneLocked = false;
         this.ejectPassengers();
         this.setAnimation("");
+        if (this.galathBrain != null) {
+            Player partner = this.scenePartner == null ? null : this.level().getPlayerByUUID(this.scenePartner);
+            this.galathBrain.onSceneEnded(ended, partner instanceof ServerPlayer serverPartner ? serverPartner : null);
+        }
         if (this.goblinBrain != null) {
             Player partner = this.scenePartner == null ? null : this.level().getPlayerByUUID(this.scenePartner);
             this.goblinBrain.onSceneEnded(ended, partner instanceof ServerPlayer serverPartner ? serverPartner : null);
@@ -1274,7 +1335,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         super.removePassenger(passenger);
         if (this.level().isClientSide()) return;
         if (this.isFlightRide() && this.galathBrain != null) this.galathBrain.stopRide();
-        if (this.scene != null && this.scene.partner()) this.endScene();
+        if (this.scene != null && this.scene.partner() && !this.sceneLocked) this.endScene();
     }
 
     @Override
@@ -1599,7 +1660,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             }
             AnimationIndex.Clip clip = index.clip(clipName);
             if (clip == null) return PlayState.STOP;
-            return test.setAndContinue(RawAnimation.begin().thenPlay(clip.fullName()));
+            return test.setAndContinue(clip.loops() ? RawAnimation.begin().thenLoop(clip.fullName()) : RawAnimation.begin().thenPlay(clip.fullName()));
         });
         controller.setSoundKeyframeHandler(event -> playCue.accept(this, event.keyframeData().getSound()));
         controllers.add(controller);

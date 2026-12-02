@@ -178,6 +178,11 @@ public class Main {
         registrar.playToServer(com.trolmastercard.sexmod.kobold.StaffPayloads.Command.TYPE, com.trolmastercard.sexmod.kobold.StaffPayloads.Command.CODEC, (payload, context) -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) com.trolmastercard.sexmod.kobold.StaffPayloads.handle(player, payload);
         });
+        registrar.playToServer(com.trolmastercard.sexmod.galath.EscapePayload.TYPE, com.trolmastercard.sexmod.galath.EscapePayload.CODEC, (payload, context) -> {
+            if (context.player() instanceof net.minecraft.server.level.ServerPlayer player && player.getVehicle() instanceof GirlEntity girl && girl.isGalath()) {
+                girl.galathBrain().escape(player);
+            }
+        });
         registrar.playToServer(AdvancePayload.TYPE, AdvancePayload.CODEC, (payload, context) -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer player
                     && player.getVehicle() instanceof GirlEntity girl) {

@@ -759,8 +759,11 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.lockRotation();
         if (action.partner()) {
             player.startRiding(this, true, false);
-            player.displayClientMessage(Component.translatable("msg.sexmod.scene",
-                    Component.keybind("key.sexmod.advance"), Component.keybind("key.sneak")), true);
+            // a held partner (the wild pounce) cannot stop it, so there is nothing to tell them
+            if (!this.sceneLocked) {
+                player.displayClientMessage(Component.translatable("msg.sexmod.scene",
+                        Component.keybind("key.sexmod.advance"), Component.keybind("key.sneak")), true);
+            }
         }
         if (action.stripFirst() && this.girlType.hasOutfit() && this.isDressed() && index.has("strip")) {
             this.stage = -1;

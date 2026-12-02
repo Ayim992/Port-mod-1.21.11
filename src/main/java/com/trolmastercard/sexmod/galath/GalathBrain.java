@@ -80,6 +80,14 @@ public final class GalathBrain {
     private int lethal = -1;
     private boolean taming;
     private @Nullable UUID mangId;
+    private boolean rolled;
+    private String sceneId = "";
+    private @Nullable UUID corruptTarget;
+    private int corruptTicks;
+    private boolean masturbating;
+    /** One wild Galath in ten is found touching herself and takes no notice of anything until a player comes close. */
+    private static final float MASTURBATE_CHANCE = 0.10F;
+    private static final double NOTICE_RANGE = 8.0;
     private final ServerBossEvent bossBar = new ServerBossEvent(Component.translatable("entity.sexmod.galath"),
             BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
 
@@ -135,6 +143,7 @@ public final class GalathBrain {
 
     /** A scene with the Manglelie: her own body is part of the combined model for its length. */
     public void beforeScene(com.trolmastercard.sexmod.GirlActions.Action action) {
+        this.sceneId = action.id();
         GirlEntity mang = this.mang();
         if (mang != null && action.id().equals("threesome")) mang.setInvisible(true);
     }
@@ -145,7 +154,7 @@ public final class GalathBrain {
 
     /** True while she cannot steer herself (knocked out, or going back into her coin). */
     public boolean immobile() {
-        return this.state == State.DESUMMON || this.galath.isParalyzed();
+        return this.state == State.DESUMMON || this.galath.isParalyzed() || this.masturbating;
     }
 
     public boolean bossBarVisible() {
@@ -192,11 +201,20 @@ public final class GalathBrain {
         }
         if (this.galath.hasOwner() && this.tickMaster(level)) return;
         if (this.rapeActive) this.tickRape(level);
+        this.tickCorruption(level);
         if (this.galath.isFlightRide()) {
             this.tickRide(level);
             return;
         }
         if (this.galath.inScene() || this.galath.hasPendingBed()) return;
+        if (!this.rolled) {
+            this.rolled = true;
+            if (!this.galath.hasOwner() && this.state == State.IDLE && this.galath.getHealth() >= this.galath.getMaxHealth() && this.galath.getRandom().nextFloat() < MASTURBATE_CHANCE) this.startMasturbating();
+        }
+        if (this.masturbating) {
+            this.tickMasturbating(level);
+            return;
+        }
         LivingEntity target = this.resolveTarget(level);
         if (!this.guards.isEmpty() && this.galath.tickCount % 10 == 0) this.pruneGuards(level, target);
         boolean wildFight = !this.galath.hasOwner() && (target != null || this.galath.getHealth() < this.galath.getMaxHealth());
@@ -320,6 +338,82 @@ public final class GalathBrain {
         if (!this.galath.hasOwner() && this.pounceCooldown <= 0 && this.pounceTarget() != null) options.add(State.POUNCE_PREPARE);
         options.remove(finished);
         this.begin(options.get(this.galath.getRandom().nextInt(options.size())));
+    }
+
+    // --- the corruption arrow ----------------------------------------------------------------------------
+
+    /**
+     * While her master has her in the corrupt scene with her Manglelie watching, a hostile mob within 15 blocks is held in place for
+     * 60 ticks and, 28 ticks in, an arrow is shot at it from above Galath's head (the original's corruption beam).
+     */
+    private void tickCorruption(ServerLevel level) {
+        boolean scene = this.galath.inScene() && this.sceneId.equals("anal") && this.galath.hasMang() && this.mang() != null;
+        if (!scene) {
+            this.releaseCorruptTarget(level);
+            return;
+        }
+        if (this.corruptTarget == null) {
+            if (this.galath.tickCount % 10 != 0) return;
+            for (Mob mob : level.getEntitiesOfClass(Mob.class, this.galath.getBoundingBox().inflate(15.0), other -> other instanceof Enemy && other.isAlive() && !(other instanceof GirlEntity))) {
+                this.corruptTarget = mob.getUUID();
+                this.corruptTicks = 0;
+                break;
+            }
+            return;
+        }
+        if (!(level.getEntity(this.corruptTarget) instanceof Mob mob) || !mob.isAlive()) {
+            this.corruptTarget = null;
+            return;
+        }
+        mob.setNoAi(true);
+        mob.setDeltaMovement(Vec3.ZERO);
+        if (++this.corruptTicks == 28) {
+            Vec3 from = this.galath.position().add(0.0, 3.5, 0.0);
+            net.minecraft.world.entity.projectile.arrow.Arrow arrow = EntityType.ARROW.create(level, EntitySpawnReason.TRIGGERED);
+            if (arrow != null) {
+                arrow.setPos(from);
+                Vec3 aim = mob.getEyePosition().subtract(from);
+                arrow.shoot(aim.x, aim.y, aim.z, 4.0F, 0.0F);
+                level.addFreshEntity(arrow);
+                this.galath.playSound(net.minecraft.sounds.SoundEvents.ARROW_SHOOT, 1.0F, 1.0F);
+            }
+        }
+        if (this.corruptTicks >= 60) this.releaseCorruptTarget(level);
+    }
+
+    private void releaseCorruptTarget(ServerLevel level) {
+        if (this.corruptTarget == null) return;
+        if (level.getEntity(this.corruptTarget) instanceof Mob mob) mob.setNoAi(false);
+        this.corruptTarget = null;
+        this.corruptTicks = 0;
+    }
+
+    public @Nullable UUID corruptTarget() {
+        return this.corruptTarget;
+    }
+
+    // --- caught in the act -------------------------------------------------------------------------------
+
+    /** She settles on the ground and plays the masturbation clip (for tests and the 10% roll). */
+    public void startMasturbating() {
+        this.masturbating = true;
+        this.rolled = true;
+        this.land();
+        this.galath.getNavigation().stop();
+        this.galath.setActionClip("masterbate");
+    }
+
+    public boolean masturbating() {
+        return this.masturbating;
+    }
+
+    private void tickMasturbating(ServerLevel level) {
+        this.galath.setDeltaMovement(Vec3.ZERO);
+        Player near = level.getNearestPlayer(this.galath, NOTICE_RANGE);
+        if (near != null && !near.isSpectator()) {
+            this.masturbating = false;
+            this.toIdle();
+        }
     }
 
     // --- the pounce (the original's RAPE flight action) ---------------------------------------------------
@@ -474,6 +568,7 @@ public final class GalathBrain {
 
     /** A scene of hers ended: after the pounce she lets go and glides off; the taming scene gives the coin when it was seen through. */
     public void onSceneEnded(com.trolmastercard.sexmod.GirlActions.@Nullable Action ended, @Nullable ServerPlayer partner) {
+        this.sceneId = "";
         if (ended == null) return;
         if (ended.id().equals("threesome")) {
             GirlEntity mang = this.mang();

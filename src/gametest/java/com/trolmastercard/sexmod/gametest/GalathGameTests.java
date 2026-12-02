@@ -10,6 +10,8 @@ import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
 
 /** Galath's pounce with its escape, and the other end of her taming. */
 final class GalathGameTests {
@@ -22,6 +24,8 @@ final class GalathGameTests {
         tests.put("manglelie_flees_players_and_runs_to_a_free_galath", GalathGameTests::mangAdoption);
         tests.put("manglelie_rides_her_mommy_and_takes_no_damage", GalathGameTests::mangRides);
         tests.put("galath_threesome_with_her_manglelie", GalathGameTests::threesome);
+        tests.put("wild_galath_masturbating_stops_when_a_player_comes_close", GalathGameTests::masturbating);
+        tests.put("corrupt_scene_with_a_manglelie_holds_and_shoots_a_nearby_mob", GalathGameTests::corruption);
     }
 
     private static GirlEntity galath(GameTestHelper h) {
@@ -154,6 +158,41 @@ final class GalathGameTests {
                 })
                 .thenWaitUntil(() -> h.assertTrue(!galath.inScene() && master.getVehicle() == null, "then it is over"))
                 .thenExecute(() -> h.assertTrue(!mang.isInvisible() && galath.hasMang(), "the little one is back on her head"))
+                .thenSucceed();
+    }
+
+    private static void masturbating(GameTestHelper h) {
+        GirlEntity galath = galath(h);
+        galath.galathBrain().startMasturbating();
+        h.assertTrue(galath.galathBrain().masturbating() && galath.actionClip().equals("masterbate"), "she is at it");
+        ServerPlayer watcher = h.makeMockServerPlayerInLevel();
+        watcher.setPos(galath.getX() + 20.0, galath.getY(), galath.getZ());
+        h.startSequence()
+                .thenIdle(25)
+                .thenExecute(() -> {
+                    h.assertTrue(galath.galathBrain().masturbating(), "far away nobody disturbs her");
+                    watcher.setPos(galath.getX() + 3.0, galath.getY(), galath.getZ());
+                })
+                .thenWaitUntil(() -> h.assertTrue(!galath.galathBrain().masturbating() && galath.actionClip().isEmpty(), "a player close by makes her stop"))
+                .thenSucceed();
+    }
+
+    private static void corruption(GameTestHelper h) {
+        GirlEntity galath = galath(h);
+        ServerPlayer master = h.makeMockServerPlayerInLevel();
+        master.setPos(galath.getX() + 1.0, galath.getY(), galath.getZ());
+        galath.setOwner(master.getUUID());
+        galath.galathBrain().spawnMang();
+        var zombie = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(8, 1, 13));
+        zombie.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new net.minecraft.world.item.ItemStack(Items.IRON_HELMET));
+        galath.performAction(master, "anal");
+        h.assertTrue(galath.inScene() && galath.getAnimation().equals("corrupt_intro"), "the master starts the corrupt scene, got " + galath.getAnimation());
+        var level = h.getLevel();
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(zombie.getUUID().equals(galath.galathBrain().corruptTarget()) && zombie.isNoAi(), "a hostile mob is held in place"))
+                .thenWaitUntil(() -> h.assertTrue(!level.getEntitiesOfClass(net.minecraft.world.entity.projectile.arrow.Arrow.class, new AABB(zombie.position(), zombie.position()).inflate(20.0)).isEmpty()
+                        || zombie.getHealth() < zombie.getMaxHealth(), "an arrow flies at it from above Galath"))
+                .thenWaitUntil(() -> h.assertTrue(galath.galathBrain().corruptTarget() == null && !zombie.isNoAi(), "after 60 ticks it is let go"))
                 .thenSucceed();
     }
 }

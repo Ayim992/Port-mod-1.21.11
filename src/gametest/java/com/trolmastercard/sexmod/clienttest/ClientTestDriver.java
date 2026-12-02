@@ -167,6 +167,14 @@ public final class ClientTestDriver {
             buildGoblinSteps();
             return;
         }
+        if ("mang".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildMangSteps();
+            return;
+        }
+        if ("pounce".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildPounceSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -562,6 +570,81 @@ public final class ClientTestDriver {
         if (held == null) held = find(mc, GirlType.GOBLIN);
         System.out.println("[clienttest] action " + action + " on goblin " + (held == null ? "NONE" : held.getId() + " clip=" + held.actionClip()));
         if (held != null) ClientPacketDistributor.sendToServer(new ActionPayload(held.getId(), action));
+    }
+
+    private static GirlEntity sGirl(net.minecraft.server.level.ServerLevel level, GirlType type) {
+        for (var entity : level.getAllEntities()) {
+            if (entity instanceof GirlEntity girl && girl.girlType() == type && !girl.isRemoved() && girl.isAlive()) return girl;
+        }
+        return null;
+    }
+
+    private static void buildMangSteps() {
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "gamerule send_command_feedback false");
+            command(mc, "time set noon");
+            command(mc, "weather clear");
+            command(mc, "tp @s 0 -60 0 180 0");
+        }));
+        STEPS.add(new Step(5, "a tamed galath with her manglelie", mc -> onServer(mc, level -> {
+            GirlEntity galath = Main.GIRLS.get(GirlType.GALATH).get().create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            galath.setPos(0.5, -60, -3.5);
+            galath.setOwner(sPlayer(mc).getUUID());
+            level.addFreshEntity(galath);
+            galath.galathBrain().spawnMang();
+        })));
+        STEPS.add(new Step(2, "look", mc -> command(mc, "tp @s 0.5 -60 -0.5 180 -8")));
+        STEPS.add(new Step(40, "shot: mang on the head", mc -> shot(mc, "m0_head")));
+        STEPS.add(new Step(2, "threesome", mc -> actOn(mc, GirlType.GALATH, "threesome")));
+        STEPS.add(new Step(40, "threesome slow, first person", mc -> shot(mc, "m1_threesome_slow")));
+        STEPS.add(new Step(2, "third person", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK)));
+        STEPS.add(new Step(10, "threesome slow, third person", mc -> shot(mc, "m2_threesome_tp")));
+        STEPS.add(new Step(2, "next", mc -> advance(mc)));
+        STEPS.add(new Step(60, "threesome hard", mc -> shot(mc, "m3_threesome_hard")));
+        STEPS.add(new Step(2, "next", mc -> advance(mc)));
+        STEPS.add(new Step(30, "threesome cum", mc -> shot(mc, "m4_threesome_cum")));
+        STEPS.add(new Step(100, "after", mc -> shot(mc, "m5_after")));
+        // a wild pair: the hug
+        STEPS.add(new Step(2, "clean up", mc -> {
+            command(mc, "kill @e[type=sexmod:galath]");
+            command(mc, "kill @e[type=sexmod:manglelie]");
+            command(mc, "tp @s 0.5 -60 0.5 180 -8");
+        }));
+        STEPS.add(new Step(30, "wild pair", mc -> {
+            command(mc, "summon sexmod:galath 0.5 -60 -6.5 {Rotation:[0f,0f]}");
+            command(mc, "summon sexmod:manglelie 4.5 -60 -6.5");
+        }));
+        STEPS.add(new Step(120, "the mang runs up and the hug begins", mc -> shot(mc, "m6_hug_a")));
+        STEPS.add(new Step(100, "the hug", mc -> shot(mc, "m7_hug_b")));
+        STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
+
+    private static void buildPounceSteps() {
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "gamerule send_command_feedback false");
+            command(mc, "time set noon");
+            command(mc, "weather clear");
+            command(mc, "gamemode survival");
+            command(mc, "tp @s 0 -60 0 180 0");
+        }));
+        STEPS.add(new Step(5, "a wild galath", mc -> onServer(mc, level -> {
+            GirlEntity galath = Main.GIRLS.get(GirlType.GALATH).get().create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            galath.setPos(0.5, -58, -6.5);
+            level.addFreshEntity(galath);
+            galath.galathBrain().pounce(sPlayer(mc));
+        })));
+        STEPS.add(new Step(40, "she hovers", mc -> shot(mc, "x0_hover")));
+        STEPS.add(new Step(60, "the swoop or the grab", mc -> shot(mc, "x1_swoop")));
+        STEPS.add(new Step(60, "pinned: the minigame card", mc -> shot(mc, "x2_pinned")));
+        STEPS.add(new Step(2, "third person", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK)));
+        STEPS.add(new Step(10, "pinned, third person", mc -> shot(mc, "x3_pinned_tp")));
+        STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
+
+    private static void actOn(Minecraft mc, GirlType type, String action) {
+        GirlEntity girl = find(mc, type);
+        System.out.println("[clienttest] action " + type + " " + action + " -> " + (girl == null ? "NOT FOUND" : "entity " + girl.getId()));
+        if (girl != null) ClientPacketDistributor.sendToServer(new ActionPayload(girl.getId(), action));
     }
 
     private static void advance(Minecraft mc) {

@@ -34,6 +34,11 @@ public class ActionScreen extends Screen {
         for (GirlActions.Action action : GirlActions.forType(girl.girlType())) {
             if (GirlActions.HIDDEN.contains(action.id())) continue;
             if (action.id().equals("threesome") && !girl.hasMang()) continue;
+            // Ellie: the hug first; only after it her bed scenes (the original's hug gate).
+            if (girl.girlType() == com.trolmastercard.sexmod.GirlType.ELLIE && !girl.isPlayerForm()) {
+                boolean bedScene = action.id().equals("cowgirl") || action.id().equals("missionary");
+                if (girl.hugged() ? (action.id().equals("hug") || action.id().equals("carry")) : bedScene) continue;
+            }
             // Galath: the ground scenes only when she is standing; in the air only the ride.
             if (realGalath && !girl.galathBrain().grounded() && !GirlActions.RIDE.equals(action.id())) continue;
             if (!realGalath && GirlActions.RIDE.equals(action.id())) continue; // only a real Galath carries her master

@@ -60,6 +60,8 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private static final EntityDataAccessor<String> OWNER = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> DOWNED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<String> HIDDEN_BONES = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
+    /** Ellie: the hug is done, so her bed scenes are on offer (and the hug is not). */
+    private static final EntityDataAccessor<Boolean> HUGGED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     /** The wear parts she has on, comma separated names. */
     private static final EntityDataAccessor<String> WEAR_PARTS = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
     /** A clip played by a mob action that moves (Galath's flight actions): unlike a scene it does not hold her still. */
@@ -328,6 +330,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         builder.define(LEADER, false);
         builder.define(HIDDEN_BONES, "");
         builder.define(WEAR_PARTS, "");
+        builder.define(HUGGED, false);
     }
 
     // --- synced state -------------------------------------------------------------------------
@@ -550,6 +553,22 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         return this.entityData.get(HIDDEN_BONES);
     }
 
+    /** How long the hug lasts as a key to her bed scenes: two minutes. */
+    private static final int HUG_TICKS = 2400;
+    private int huggedTicks;
+    /** Whether her intro clip (the hug that follows a scene choice) is playing before the scene's own clips. */
+    private boolean introClip;
+
+    /** Ellie: whether the hug is done, which opens her bed scenes. */
+    public boolean hugged() {
+        return this.entityData.get(HUGGED);
+    }
+
+    public void setHugged(boolean hugged) {
+        this.entityData.set(HUGGED, hugged);
+        this.huggedTicks = hugged ? HUG_TICKS : 0;
+    }
+
     /** The wear parts she has on, by name. */
     public java.util.List<String> wornParts() {
         String names = this.entityData.get(WEAR_PARTS);
@@ -753,6 +772,11 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             return;
         }
 
+        if (this.girlType == GirlType.ELLIE && !this.isPlayerForm() && ("cowgirl".equals(actionId) || "missionary".equals(actionId)) && !this.hugged()) {
+            // The original's hug gate: her bed scenes only open after the hug.
+            player.displayClientMessage(Component.translatable("msg.sexmod.ellie_hug_first", this.getDisplayName()), true);
+            return;
+        }
         GirlActions.Action action = GirlActions.find(this.girlType, actionId);
         if (action == null) return;
         if (action.partner() && (player.isPassenger() || this.isVehicle())) {
@@ -821,6 +845,19 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
                         Component.keybind("key.sexmod.advance"), Component.keybind("key.sneak")), true);
             }
         }
+        if (this.girlType == GirlType.ELLIE && !this.isPlayerForm() && this.hugged() && index.has("hugselected") && ("cowgirl".equals(action.id()) || "missionary".equals(action.id()))) {
+            // She says yes first ("Mhm.. I know~", "follow me, darling~"), then strips and the scene begins.
+            this.introClip = true;
+            this.stage = -1;
+            this.stripping = false;
+            this.setAnimation("hugselected");
+            return;
+        }
+        this.beginStages(action, index);
+    }
+
+    /** The first clip of a scene: her strip when she is dressed and the scene asks for it, else the scene's own first clip. */
+    private void beginStages(GirlActions.Action action, AnimationIndex index) {
         if (action.stripFirst() && this.girlType.hasOutfit() && this.isDressed() && index.has("strip")) {
             this.stage = -1;
             this.stripping = true;
@@ -1309,6 +1346,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     }
 
     private void tickCompanion() {
+        if (this.huggedTicks > 0 && !this.inScene() && --this.huggedTicks == 0) this.entityData.set(HUGGED, false);
         if (this.home == null) this.home = this.blockPosition();
         if (this.tickCount == 1) this.syncEquipment();
         if (this.isDowned() && this.getHealth() >= this.getMaxHealth()) this.entityData.set(DOWNED, false);
@@ -1329,6 +1367,11 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     private void nextStage() {
         if (this.scene == null) return;
+        if (this.introClip) {
+            this.introClip = false;
+            this.beginStages(this.scene, AnimationIndex.get(this.girlType));
+            return;
+        }
         if (this.stripping) {
             this.stripping = false;
             this.setDressed(false);
@@ -1356,6 +1399,19 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         if (this.goblinBrain != null) {
             Player partner = this.scenePartner == null ? null : this.level().getPlayerByUUID(this.scenePartner);
             this.goblinBrain.onSceneEnded(ended, partner instanceof ServerPlayer serverPartner ? serverPartner : null);
+        }
+        this.introClip = false;
+        if (this.girlType == GirlType.ELLIE && !this.isPlayerForm() && ended != null) {
+            if ("hug".equals(ended.id())) {
+                // The hug is done: her bed scenes open, and the menu comes back for the one she hugged.
+                this.setHugged(true);
+                Player hugged = this.scenePartner == null ? null : this.level().getPlayerByUUID(this.scenePartner);
+                if (hugged instanceof ServerPlayer serverPlayer && serverPlayer.connection.hasChannel(OpenMenuPayload.TYPE)) {
+                    net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(serverPlayer, new OpenMenuPayload(this.getId()));
+                }
+            } else if ("cowgirl".equals(ended.id()) || "missionary".equals(ended.id())) {
+                this.setHugged(false);
+            }
         }
         if (this.girlType == GirlType.ALLIE) this.allieSceneEnded(ended);
         if (this.girlType == GirlType.BEE && ended != null && ended.partner()) this.afterglow = 1;
@@ -1687,8 +1743,11 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         String forced = this.actionClip();
         if (!forced.isEmpty()) {
             if (forced.equals("running") && !this.onGround() && index.has("fly")) return "fly";
-            // The "1person" clips hide the rig and show only the arms, for a camera the original drew by hand; the "3person" clips with the
-            // carrier's head left out give the same view, so every client plays those.
+            // The carrier looking out of first person plays the "1person" clips (the original's camera mode string); everyone else, the "3person" ones.
+            if (forced.contains("%") && firstPersonCarrier.test(this)) {
+                String first = forced.replace("%", "1");
+                if (index.has(first)) return first;
+            }
             String resolved = forced.replace("%", "3");
             if (index.has(resolved)) return resolved;
         }

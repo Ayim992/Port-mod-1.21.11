@@ -251,6 +251,14 @@ public final class ClientTestDriver {
             }));
             STEPS.add(new Step(30, type + " " + scene[1], mc -> {
                 mc.options.setCameraType(CameraType.FIRST_PERSON);
+                // Ellie's bed scenes open after her hug: let her have had it.
+                if (type == GirlType.ELLIE) {
+                    GirlEntity ellie = find(mc, type);
+                    var server = mc.getSingleplayerServer();
+                    if (ellie != null && server != null) server.execute(() -> {
+                        if (server.overworld().getEntity(ellie.getId()) instanceof GirlEntity real) real.setHugged(true);
+                    });
+                }
                 act(mc, type, scene[1]);
             }));
             STEPS.add(new Step(50, "shot first person " + type, mc -> shot(mc, String.format("%02d_%s_first_person", number, type.id))));

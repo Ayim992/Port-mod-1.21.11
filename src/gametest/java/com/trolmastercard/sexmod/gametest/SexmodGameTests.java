@@ -100,6 +100,7 @@ public final class SexmodGameTests {
         ModelGameTests.add(TESTS);
         ReskinGameTests.add(TESTS);
         WearGameTests.add(TESTS);
+        EllieGameTests.add(TESTS);
     }
 
     private SexmodGameTests() {}

@@ -391,5 +391,6 @@
  "gui.sexmod.wardrobe.body": "Body",
  "gui.sexmod.sliders.title": "%s - body",
  "gui.sexmod.sliders.sent": "Sent. The server checks the change.",
- "gui.sexmod.sliders.none": "This character has no adjustable parts."
+ "gui.sexmod.sliders.none": "This character has no adjustable parts.",
+ "msg.sexmod.ellie_hug_first": "%s wants a hug first."
 }

@@ -12,9 +12,14 @@ Stack: NeoForge 21.11.48, GeckoLib 5.4.6, JDK 21.
 
 ```
 ./gradlew build                 # jar in build/libs
-./gradlew runGameTestServer     # 68 headless behaviour tests
+./gradlew runGameTestServer     # 80 headless behaviour tests
 xvfb-run ./gradlew runClientTest   # dev-only: screenshots in run/screenshots (software GL)
-                                   #   -PclienttestMode=wardrobe|hud|galath|companion|skin|preview|goblin|mang|pounce|models|agegate for the focused runs
+                                   #   -PclienttestMode=wardrobe|hud|galath|companion|skin|preview|goblin|mang|pounce|models|reskin|wear|items|cum|agegate for the focused runs
 ```
+
+Third-party code: the jar contains the classes of unrar5j (Apache 2.0, see `NOTICE.md`).
+
+In game: `K` or `/reskins` opens the reskin pack browser, `/models` the archive downloader, the girl wand's wardrobe has
+Parts, Body and Reskins pages, `/futa true|false` toggles Galath's futa bones.
 
 See `PORTING.md` for what is ported, what was left out on purpose, and how each part was checked.

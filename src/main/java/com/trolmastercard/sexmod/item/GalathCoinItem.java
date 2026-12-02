@@ -1,5 +1,15 @@
 package com.trolmastercard.sexmod.item;
 
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import software.bernie.geckolib.animatable.GeoItem;
+import software.bernie.geckolib.animatable.client.GeoRenderProvider;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animatable.manager.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.renderer.GeoItemRenderer;
+import software.bernie.geckolib.util.GeckoLibUtil;
 import com.trolmastercard.sexmod.GirlEntity;
 import com.trolmastercard.sexmod.GirlType;
 import com.trolmastercard.sexmod.Main;
@@ -29,13 +39,40 @@ import org.jspecify.annotations.Nullable;
  * The coin Galath's soul is bound to. Holding use for the 4-second summon window calls her to her master's side;
  * using the coin on her sends her back. A coin that is not bound to anyone does nothing.
  */
-public class GalathCoinItem extends Item {
+public class GalathCoinItem extends Item implements GeoItem {
     public static final int SUMMON_TICKS = 80;
     /** Her soul's health floor on a summon, so a master is never handed a girl at 1 HP for long. */
     private static final float MIN_HEALTH_FRACTION = 0.3F;
 
     public GalathCoinItem(Properties properties) {
         super(properties);
+    }
+
+    private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
+    /** The client says whether the player is using this item right now (drives the use animation). */
+    public static BooleanSupplier using = () -> false;
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<GalathCoinItem>("main", 0, test -> test.setAndContinue(using.getAsBoolean() ? RawAnimation.begin().thenPlayAndHold("animation.galath_coin.summon") : RawAnimation.begin().thenLoop("animation.galath_coin.new"))));
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return this.geoCache;
+    }
+
+    @Override
+    public void createGeoRenderer(Consumer<GeoRenderProvider> consumer) {
+        consumer.accept(new GeoRenderProvider() {
+            private GeoItemRenderer<?> renderer;
+
+            @Override
+            public GeoItemRenderer<?> getGeoItemRenderer() {
+                if (this.renderer == null) this.renderer = com.trolmastercard.sexmod.client.GeoItemRenderers.coin();
+                return this.renderer;
+            }
+        });
     }
 
     public static void bind(ItemStack coin, UUID owner, float health) {

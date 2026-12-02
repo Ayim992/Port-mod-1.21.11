@@ -1,5 +1,15 @@
 package com.trolmastercard.sexmod.item;
 
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import software.bernie.geckolib.animatable.GeoItem;
+import software.bernie.geckolib.animatable.client.GeoRenderProvider;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animatable.manager.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.renderer.GeoItemRenderer;
+import software.bernie.geckolib.util.GeckoLibUtil;
 import com.trolmastercard.sexmod.GirlEntity;
 import com.trolmastercard.sexmod.GirlType;
 import com.trolmastercard.sexmod.kobold.StaffPayloads;
@@ -24,9 +34,44 @@ import net.minecraft.world.level.block.ChestBlock;
  * anywhere else to command your tribe. It never places anything and never touches a bed or chest directly: tribe blocks are
  * marked from the command screen.
  */
-public class DragonStaffItem extends Item {
+public class DragonStaffItem extends Item implements GeoItem {
     public DragonStaffItem(Properties properties) {
         super(properties);
+    }
+
+    private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
+    /** The client says whether the player is using this item right now (drives the use animation). */
+    public static BooleanSupplier using = () -> false;
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<DragonStaffItem>("main", 0, test -> test.setAndContinue(RawAnimation.begin().thenLoop("animation.model.null"))));
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return this.geoCache;
+    }
+
+    @Override
+    public void createGeoRenderer(Consumer<GeoRenderProvider> consumer) {
+        consumer.accept(new GeoRenderProvider() {
+            private GeoItemRenderer<?> renderer;
+
+            @Override
+            public GeoItemRenderer<?> getGeoItemRenderer() {
+                if (this.renderer == null) this.renderer = com.trolmastercard.sexmod.client.GeoItemRenderers.staff();
+                return this.renderer;
+            }
+        });
+    }
+
+    @Override
+    public void inventoryTick(ItemStack stack, ServerLevel level, net.minecraft.world.entity.Entity entity, net.minecraft.world.entity.EquipmentSlot slot) {
+        // While it is in hand the staff's crystal is circled by one spark per member of the holder's tribe.
+        if (entity instanceof ServerPlayer player && (slot == net.minecraft.world.entity.EquipmentSlot.MAINHAND || slot == net.minecraft.world.entity.EquipmentSlot.OFFHAND) && player.tickCount % 20 == 0) {
+            StaffPayloads.sendRing(player, level);
+        }
     }
 
     @Override

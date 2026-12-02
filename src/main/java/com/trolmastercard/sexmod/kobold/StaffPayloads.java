@@ -55,6 +55,34 @@ public final class StaffPayloads {
         }
     }
 
+    /** Server → client while the dragon staff is in hand: the colour of each member of the holder's tribe, for the sparks that orbit the staff's crystal. */
+    public record Ring(int[] colors) implements CustomPacketPayload {
+        public static final Type<Ring> TYPE = new Type<>(Main.id("staff_ring"));
+        public static final StreamCodec<ByteBuf, Ring> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list(64)), ring -> java.util.Arrays.stream(ring.colors).boxed().toList(),
+                list -> new Ring(list.stream().mapToInt(Integer::intValue).toArray()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** What the client last heard about the tribe ring (set by the client entrypoint). */
+    public static volatile int[] ringColors = new int[0];
+
+    /** Sends the tribe's member colours to a player who holds the staff. */
+    public static void sendRing(ServerPlayer player, ServerLevel level) {
+        Tribe tribe = TribeManager.get(level).ofMaster(player.getUUID());
+        java.util.List<Integer> colors = new java.util.ArrayList<>();
+        if (tribe != null) {
+            for (UUID member : tribe.members) {
+                if (colors.size() >= 64) break;
+                if (level.getEntity(member) instanceof com.trolmastercard.sexmod.GirlEntity kobold && kobold.isAlive()) colors.add(KoboldColor.byName(kobold.bodyColor()).dye.getTextureDiffuseColor() & 0xFFFFFF);
+            }
+        }
+        if (player.connection != null && player.connection.hasChannel(Ring.TYPE)) PacketDistributor.sendToPlayer(player, new Ring(colors.stream().mapToInt(Integer::intValue).toArray()));
+    }
+
     /** Client hook set by the client entrypoint. */
     public static java.util.function.Consumer<Open> openScreen = open -> {};
 

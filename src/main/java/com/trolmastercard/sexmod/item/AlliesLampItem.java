@@ -1,5 +1,15 @@
 package com.trolmastercard.sexmod.item;
 
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import software.bernie.geckolib.animatable.GeoItem;
+import software.bernie.geckolib.animatable.client.GeoRenderProvider;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animatable.manager.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.renderer.GeoItemRenderer;
+import software.bernie.geckolib.util.GeckoLibUtil;
 import com.trolmastercard.sexmod.GirlEntity;
 import com.trolmastercard.sexmod.GirlType;
 import com.trolmastercard.sexmod.Main;
@@ -24,13 +34,40 @@ import net.minecraft.world.phys.Vec3;
  * Summons Allie after a 95-tick rub. Three rubs per lamp, one wish per rub. The summon is skipped
  * (and the rub not counted) when she would appear on sand, which she is afraid of.
  */
-public class AlliesLampItem extends Item {
+public class AlliesLampItem extends Item implements GeoItem {
     public static final int RUB_TICKS = 95;
     private static final int PARTICLE_START = 50;
     public static final int MAX_USES = 3;
 
     public AlliesLampItem(Properties properties) {
         super(properties);
+    }
+
+    private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
+    /** The client says whether the player is using this item right now (drives the use animation). */
+    public static BooleanSupplier using = () -> false;
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<AlliesLampItem>("main", 0, test -> test.setAndContinue(using.getAsBoolean() ? RawAnimation.begin().thenPlayAndHold("animation.lamp.rub") : RawAnimation.begin().thenLoop("animation.lamp.null"))));
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return this.geoCache;
+    }
+
+    @Override
+    public void createGeoRenderer(Consumer<GeoRenderProvider> consumer) {
+        consumer.accept(new GeoRenderProvider() {
+            private GeoItemRenderer<?> renderer;
+
+            @Override
+            public GeoItemRenderer<?> getGeoItemRenderer() {
+                if (this.renderer == null) this.renderer = com.trolmastercard.sexmod.client.GeoItemRenderers.lamp();
+                return this.renderer;
+            }
+        });
     }
 
     public static int uses(ItemStack stack) {

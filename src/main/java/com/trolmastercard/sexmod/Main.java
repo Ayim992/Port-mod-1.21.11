@@ -191,6 +191,8 @@ public class Main {
         });
         registrar.playToClient(com.trolmastercard.sexmod.kobold.StaffPayloads.Open.TYPE, com.trolmastercard.sexmod.kobold.StaffPayloads.Open.CODEC,
                 (payload, context) -> com.trolmastercard.sexmod.kobold.StaffPayloads.openScreen.accept(payload));
+        registrar.playToClient(com.trolmastercard.sexmod.kobold.StaffPayloads.Ring.TYPE, com.trolmastercard.sexmod.kobold.StaffPayloads.Ring.CODEC,
+                (payload, context) -> com.trolmastercard.sexmod.kobold.StaffPayloads.ringColors = payload.colors());
         registrar.playToServer(com.trolmastercard.sexmod.kobold.StaffPayloads.Command.TYPE, com.trolmastercard.sexmod.kobold.StaffPayloads.Command.CODEC, (payload, context) -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) com.trolmastercard.sexmod.kobold.StaffPayloads.handle(player, payload);
         });

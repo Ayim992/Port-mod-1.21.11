@@ -187,6 +187,10 @@ public final class ClientTestDriver {
             buildWearSteps();
             return;
         }
+        if ("items".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildItemSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -928,6 +932,58 @@ public final class ClientTestDriver {
             mc.setScreen(null);
         }));
         STEPS.add(new Step(20, "kobold changed", mc -> shot(mc, "w5_kobold_after")));
+        STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
+
+
+    private static void buildItemSteps() {
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "gamerule send_command_feedback false");
+            command(mc, "time set noon");
+            command(mc, "weather clear");
+            command(mc, "gamemode survival");
+            command(mc, "tp @s 0 -60 0 180 20");
+            command(mc, "clear @s");
+            command(mc, "give @s sexmod:allies_lamp");
+            command(mc, "give @s sexmod:galath_coin");
+            command(mc, "give @s sexmod:kobold_egg");
+            command(mc, "give @s sexmod:dragon_staff");
+            command(mc, "give @s sexmod:winchester");
+        }));
+        String[] names = {"lamp", "coin", "egg", "staff", "winchester"};
+        for (int slot = 0; slot < 5; slot++) {
+            final int s = slot;
+            STEPS.add(new Step(25, "hold " + names[slot], mc -> mc.player.getInventory().setSelectedSlot(s)));
+            STEPS.add(new Step(10, "first person " + names[slot], mc -> shot(mc, "i" + s + "_" + names[s] + "_first")));
+        }
+        STEPS.add(new Step(2, "the staff again, no tribe", mc -> mc.player.getInventory().setSelectedSlot(3)));
+        STEPS.add(new Step(40, "staff again", mc -> shot(mc, "i3a_staff_again")));
+        STEPS.add(new Step(2, "the staff with a tribe", mc -> {
+            com.trolmastercard.sexmod.kobold.StaffPayloads.ringColors = new int[] {0xFF3030, 0x30FF30, 0x3050FF, 0xFFE030, 0xFF30FF};
+        }));
+        STEPS.add(new Step(2, "keep the tribe", mc -> com.trolmastercard.sexmod.kobold.StaffPayloads.ringColors = new int[] {0xFF3030, 0x30FF30, 0x3050FF, 0xFFE030, 0xFF30FF}));
+        STEPS.add(new Step(2, "staff with sparks", mc -> {
+            com.trolmastercard.sexmod.kobold.StaffPayloads.ringColors = new int[] {0xFF3030, 0x30FF30, 0x3050FF, 0xFFE030, 0xFF30FF};
+            shot(mc, "i3b_staff_ring");
+        }));
+        STEPS.add(new Step(2, "third person", mc -> {
+            mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+            mc.player.getInventory().setSelectedSlot(0);
+        }));
+        STEPS.add(new Step(25, "third person lamp", mc -> shot(mc, "i5_lamp_third")));
+        STEPS.add(new Step(2, "first person again, inventory", mc -> {
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+            mc.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
+        }));
+        STEPS.add(new Step(20, "inventory", mc -> shot(mc, "i6_inventory")));
+        STEPS.add(new Step(2, "drop them", mc -> {
+            mc.setScreen(null);
+            command(mc, "summon item 0 -59 -2 {Item:{id:\"sexmod:allies_lamp\",count:1}}");
+            command(mc, "summon item 1 -59 -2 {Item:{id:\"sexmod:galath_coin\",count:1}}");
+            command(mc, "summon item -1 -59 -2 {Item:{id:\"sexmod:kobold_egg\",count:1}}");
+            command(mc, "summon item 2 -59 -2 {Item:{id:\"sexmod:dragon_staff\",count:1}}");
+        }));
+        STEPS.add(new Step(30, "on the ground", mc -> shot(mc, "i7_ground")));
         STEPS.add(new Step(5, "quit", mc -> mc.stop()));
     }
 

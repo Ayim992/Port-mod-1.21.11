@@ -36,6 +36,12 @@ public final class ClientSetup {
 
     private ClientSetup() {}
 
+    /** Whether the player is using (holding the use button on) an item of this kind. */
+    private static boolean usingItem(Class<?> kind) {
+        var player = Minecraft.getInstance().player;
+        return player != null && player.isUsingItem() && kind.isInstance(player.getUseItem().getItem());
+    }
+
     @EventBusSubscriber(modid = Main.MODID, value = Dist.CLIENT)
     public static final class ModBus {
         @SubscribeEvent
@@ -46,6 +52,8 @@ public final class ClientSetup {
             event.registerEntityRenderer(Main.WILD_SLIME.get(), net.minecraft.client.renderer.entity.SlimeRenderer::new);
             event.registerEntityRenderer(Main.ENERGY_BALL.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
             event.registerEntityRenderer(Main.KOBOLD_EGG_ENTITY.get(), KoboldEggRenderer::new);
+            com.trolmastercard.sexmod.item.AlliesLampItem.using = () -> usingItem(com.trolmastercard.sexmod.item.AlliesLampItem.class);
+            com.trolmastercard.sexmod.item.GalathCoinItem.using = () -> usingItem(com.trolmastercard.sexmod.item.GalathCoinItem.class);
             com.trolmastercard.sexmod.kobold.StaffPayloads.openScreen = StaffScreens::open;
             com.trolmastercard.sexmod.custom.ClientHooks.offer = ClientModels::onOffer;
             com.trolmastercard.sexmod.custom.ClientHooks.piece = ClientModels::onPiece;

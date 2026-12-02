@@ -32,6 +32,10 @@ public class Main {
     public static final Logger LOGGER = LoggerFactory.getLogger(MODID);
 
     public static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
+    /** The droplets of the cum trails (client-only effect, but the type must exist on both sides). */
+    public static final DeferredRegister<net.minecraft.core.particles.ParticleType<?>> PARTICLE_TYPES = DeferredRegister.create(Registries.PARTICLE_TYPE, MODID);
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.core.particles.ParticleType<?>, net.minecraft.core.particles.SimpleParticleType> CUM_PARTICLE =
+            PARTICLE_TYPES.register("cum", () -> new net.minecraft.core.particles.SimpleParticleType(false));
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, MODID);
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MODID);
 
@@ -113,6 +117,7 @@ public class Main {
         com.trolmastercard.sexmod.worldgen.ModStructures.TYPES.register(modBus);
         com.trolmastercard.sexmod.worldgen.ModStructures.PIECES.register(modBus);
         modBus.addListener(Main::registerSpawnPlacements);
+        PARTICLE_TYPES.register(modBus);
         ModEffects.EFFECTS.register(modBus);
         ModEffects.POTIONS.register(modBus);
         modBus.addListener(Main::registerAttributes);

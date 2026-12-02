@@ -43,6 +43,7 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
     @Override
     public void addRenderData(GirlEntity girl, @Nullable Void relatedObject, R renderState, float partialTick) {
         renderState.addGeckolibData(GirlGeoModel.TYPE, girl.girlType());
+        if (girl.isGalath()) renderState.addGeckolibData(CumTrails.ENTITY, girl.getId());
         renderState.addGeckolibData(GirlGeoModel.DRESSED, girl.isDressed());
         renderState.addGeckolibData(GirlGeoModel.HIDDEN, girl.hiddenBones());
         int[] tints = {-1, -1, -1, -1};
@@ -114,6 +115,15 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
     @Override
     public void preRenderPass(RenderPassInfo<R> renderPassInfo, SubmitNodeCollector renderTasks) {
         super.preRenderPass(renderPassInfo, renderTasks);
+        // Galath's cum trails start where these bones of hers were drawn.
+        Integer cumEntity = renderPassInfo.renderState().getGeckolibData(CumTrails.ENTITY);
+        if (cumEntity != null) {
+            for (String name : CumTrails.BONES) {
+                renderPassInfo.addBonePositionListener(name, (worldPos, modelPos, localPos) -> {
+                    if (worldPos != null) CumTrails.bone(cumEntity, name, worldPos);
+                });
+            }
+        }
         // First-person scenes look out of the partner rig's eyes, like the original's "boyCam".
         if (renderPassInfo.renderState().getOrDefaultGeckolibData(PartnerSkinLayer.FIRST_PERSON, false)) {
             renderPassInfo.addBonePositionListener("boyCam", (worldPos, modelPos, localPos) -> {

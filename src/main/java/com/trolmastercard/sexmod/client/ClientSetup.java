@@ -69,8 +69,14 @@ public final class ClientSetup {
                 CueSounds.play(girl, girl.girlType().id, cue);
                 CueDialogue.say(girl, girl.girlType().id, cue);
                 MeterCues.apply(girl.girlType().id, cue);
+                CumTrails.onCue(girl, cue);
                 if (cue.equalsIgnoreCase("blackscreen")) TransitionOverlay.start();
             };
+        }
+
+        @SubscribeEvent
+        public static void registerParticles(net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent event) {
+            event.registerSpriteSet(Main.CUM_PARTICLE.get(), CumParticle.Provider::new);
         }
 
         @SubscribeEvent
@@ -96,6 +102,11 @@ public final class ClientSetup {
             if (event.getNewScreen() instanceof TitleScreen && !AgeGateScreen.isConfirmed()) {
                 event.setNewScreen(new AgeGateScreen(event.getNewScreen()));
             }
+        }
+
+        @SubscribeEvent
+        public static void cumTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+            CumTrails.tick();
         }
 
         /** A new world or server: look for a changed skin override file again. */

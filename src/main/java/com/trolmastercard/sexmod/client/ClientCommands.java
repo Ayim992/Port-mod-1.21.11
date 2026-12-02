@@ -74,6 +74,7 @@ public final class ClientCommands {
                     boolean enabled = BoolArgumentType.getBool(context, "enabled");
                     Config.FUTA.set(enabled);
                     Config.FUTA.save();
+                    Minecraft.getInstance().schedule(CumTrails::puff);
                     context.getSource().sendSuccess(() -> Component.translatable(enabled ? "msg.sexmod.futa_on" : "msg.sexmod.futa_off"), false);
                     return 1;
                 })));

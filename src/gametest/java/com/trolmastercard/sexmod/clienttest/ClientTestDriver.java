@@ -191,6 +191,10 @@ public final class ClientTestDriver {
             buildItemSteps();
             return;
         }
+        if ("cum".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildCumSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -984,6 +988,31 @@ public final class ClientTestDriver {
             command(mc, "summon item 2 -59 -2 {Item:{id:\"sexmod:dragon_staff\",count:1}}");
         }));
         STEPS.add(new Step(30, "on the ground", mc -> shot(mc, "i7_ground")));
+        STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
+
+
+    private static void buildCumSteps() {
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "gamerule send_command_feedback false");
+            command(mc, "time set noon");
+            command(mc, "weather clear");
+            command(mc, "tp @s 0 -59 0 180 15");
+            command(mc, "summon sexmod:galath 0 -60 -4 {NoAI:1b,Rotation:[0f,0f]}");
+        }));
+        STEPS.add(new Step(60, "she is drawn", mc -> shot(mc, "k0_galath")));
+        STEPS.add(new Step(2, "the futa cum", mc -> {
+            GirlEntity galath = find(mc, GirlType.GALATH);
+            System.out.println("[clienttest] CHECK futa=" + com.trolmastercard.sexmod.Config.FUTA.get());
+            com.trolmastercard.sexmod.client.CumTrails.onCue(galath, "masterbateCumming");
+        }));
+        STEPS.add(new Step(8, "futa cum, early", mc -> shot(mc, "k1_futa_early")));
+        STEPS.add(new Step(20, "futa cum, later", mc -> shot(mc, "k2_futa_later")));
+        STEPS.add(new Step(2, "the creampie", mc -> com.trolmastercard.sexmod.client.CumTrails.onCue(find(mc, GirlType.GALATH), "creampie")));
+        STEPS.add(new Step(12, "creampie, early", mc -> shot(mc, "k3_creampie_early")));
+        STEPS.add(new Step(40, "creampie, landed", mc -> shot(mc, "k4_creampie_landed")));
+        STEPS.add(new Step(2, "clear", mc -> com.trolmastercard.sexmod.client.CumTrails.onCue(find(mc, GirlType.GALATH), "clearcum")));
+        STEPS.add(new Step(10, "cleared", mc -> shot(mc, "k5_cleared")));
         STEPS.add(new Step(5, "quit", mc -> mc.stop()));
     }
 

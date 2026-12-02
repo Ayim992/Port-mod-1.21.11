@@ -27,6 +27,7 @@ final class GalathGameTests {
         tests.put("galath_threesome_with_her_manglelie", GalathGameTests::threesome);
         tests.put("wild_galath_masturbating_stops_when_a_player_comes_close", GalathGameTests::masturbating);
         tests.put("corrupt_scene_with_a_manglelie_holds_and_shoots_a_nearby_mob", GalathGameTests::corruption);
+        tests.put("manglelie_spawns_in_the_nether_and_characters_have_their_original_stats", GalathGameTests::spawnsAndStats);
     }
 
     private static GirlEntity galath(GameTestHelper h) {
@@ -39,6 +40,23 @@ final class GalathGameTests {
         player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
         player.setOnGround(true);
         return player;
+    }
+
+    private static void spawnsAndStats(GameTestHelper h) {
+        var biomes = h.getLevel().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BIOME);
+        var wastes = biomes.getOrThrow(net.minecraft.world.level.biome.Biomes.NETHER_WASTES).value();
+        var mobType = Main.GIRLS.get(GirlType.MANGLELIE).get();
+        boolean spawns = wastes.getMobSettings().getMobs(mobType.getCategory()).unwrap().stream()
+                .anyMatch(entry -> entry.value().type() == mobType && entry.weight() == 5);
+        h.assertTrue(spawns, "the Manglelie spawns in the nether wastes with weight 5");
+        var bee = h.spawn(Main.GIRLS.get(GirlType.BEE).get(), new BlockPos(4, 1, 4));
+        h.assertTrue(bee.getMaxHealth() == 12.0F, "the bee has 12 health");
+        h.assertTrue(Math.abs(bee.getBbWidth() - 0.3F) < 0.001F && Math.abs(bee.getBbHeight() - 1.5F) < 0.001F, "the bee is 0.3 x 1.5");
+        var kobold = h.spawn(Main.GIRLS.get(GirlType.KOBOLD).get(), new BlockPos(6, 1, 4));
+        h.assertTrue(kobold.getMaxHealth() == 69.0F, "the kobold has 69 health");
+        var galath = galath(h);
+        h.assertTrue(Math.abs(galath.getBbHeight() - 1.8F) < 0.001F, "Galath is 1.8 tall like the original");
+        h.succeed();
     }
 
     private static void cues(GameTestHelper h) {

@@ -170,6 +170,16 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 110.0).add(Attributes.MOVEMENT_SPEED, 0.6)
                     .add(Attributes.FLYING_SPEED, 0.6).add(Attributes.FOLLOW_RANGE, 50.0).add(Attributes.ATTACK_DAMAGE, 5.0);
         }
+        if (type == GirlType.BEE) {
+            // The original's bee: 12 health, 0.2 speed, 16 follow range.
+            return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 12.0).add(Attributes.MOVEMENT_SPEED, 0.2)
+                    .add(Attributes.ATTACK_DAMAGE, 2.0).add(Attributes.FOLLOW_RANGE, 16.0).add(Attributes.FLYING_SPEED, 0.5);
+        }
+        if (type == GirlType.KOBOLD) {
+            // The original's kobold: 69 health (its spawnHealth), 30 follow range.
+            return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 69.0).add(Attributes.MOVEMENT_SPEED, 0.25)
+                    .add(Attributes.ATTACK_DAMAGE, 2.0).add(Attributes.FOLLOW_RANGE, 30.0).add(Attributes.FLYING_SPEED, 0.5);
+        }
         return createAttributes();
     }
 

@@ -43,7 +43,8 @@ Status words: `implemented`, `adapted` (works, but differently from the original
 | Luna fishing when unowned, creepers avoid Luna | `LunaFishing` goal, `LunaEvents` | adapted | game test; loot from the vanilla fishing table |
 | Bee: flying, wild approach, taming, home, chest | `GirlEntity`, flying nav, `NpcRequests` | adapted | she approaches a free player and **asks** (`/sexmod accept|decline`) instead of starting by herself; after a scene her afterglow rolls whether she takes to you (50%, once tamed she stays tamed); only a tamed bee can follow, have a home and keep the 27-slot chest. Game tests |
 | Slime girl: hopping, pregnancy, birth, friendly slime that grows up | `SlimeHop`, `WildSlime`, `GirlEntity` | adapted | the pregnant slime girl asks before a scene; game tests |
-| Natural spawns (slime in swamps, bee in forests) | biome modifiers | implemented | data loads |
+| Natural spawns (slime in swamps, bee in forests, Manglelie in the nether wastes at weight 5) | biome modifiers | implemented | data loads; a game test reads the nether wastes spawn list |
+| Hitboxes and base stats (Bee 0.3 x 1.5 with 12 health, Kobold 69 health, Allie 0.5 x 1.0, the rest 0.6 x 1.8 or the original sizes) | `GirlType`, `GirlEntity.createAttributes` | implemented | game test |
 | Girl houses (Jenny, Ellie, Bia, Luna) | `GirlHouseStructure/Piece`, structure sets | implemented | original 1.12 templates upgraded by the game's data fixer; verified by placing them (blocks and embedded girl present) |
 | `config/sexmod.json` | `config/sexmod-common.toml` (+ `sexmod-client.toml` for `/futa`) | adapted | same three keys |
 | Loot tables (Jenny, Ellie, Bia, Slime), guide book on first join | data, `GuideBook` | implemented / adapted | book pages trimmed to what exists |

@@ -122,7 +122,7 @@ public class Main {
     }
 
     private static void registerSpawnPlacements(net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent event) {
-        for (GirlType type : new GirlType[] {GirlType.SLIME, GirlType.BEE}) {
+        for (GirlType type : new GirlType[] {GirlType.SLIME, GirlType.BEE, GirlType.MANGLELIE}) {
             event.register(GIRLS.get(type).get(), net.minecraft.world.entity.SpawnPlacementTypes.ON_GROUND,
                     net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                     net.minecraft.world.entity.Mob::checkMobSpawnRules,

@@ -159,6 +159,10 @@ public final class ClientTestDriver {
             buildSkinSteps();
             return;
         }
+        if ("preview".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildPreviewSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -502,6 +506,32 @@ public final class ClientTestDriver {
         STEPS.add(new Step(40, "scene", mc -> act(mc, GirlType.ELLIE, "missionary")));
         STEPS.add(new Step(5, "third person", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT)));
         STEPS.add(new Step(150, "shot", mc -> shot(mc, "s0_skin_override")));
+        STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
+
+
+    /** Every character in a row at in-game scale, from the front and from the side. */
+    private static void buildPreviewSteps() {
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "gamerule send_command_feedback false");
+            command(mc, "time set noon");
+            command(mc, "weather clear");
+            command(mc, "tp @s 0 -60 4 180 8");
+        }));
+        String[] types = System.getProperty("sexmod.preview.types", "jenny,kobold,goblin,manglelie,galath").split(",");
+        int x = -(types.length - 1);
+        for (String type : types) {
+            final int sx = x;
+            STEPS.add(new Step(3, "summon " + type, mc -> command(mc, "summon sexmod:" + type + " " + sx + " -60 -2 {NoAI:1b,Rotation:[0f,0f]}")));
+            x += 2;
+        }
+        STEPS.add(new Step(60, "front", mc -> shot(mc, "p0_front")));
+        STEPS.add(new Step(5, "close", mc -> command(mc, "tp @s 0 -60 1.0 180 8")));
+        STEPS.add(new Step(30, "close front", mc -> shot(mc, "p1_close")));
+        STEPS.add(new Step(5, "very close", mc -> command(mc, "tp @s 0 -60 0.3 180 32")));
+        STEPS.add(new Step(30, "very close shot", mc -> shot(mc, "p3_very_close")));
+        STEPS.add(new Step(5, "back", mc -> command(mc, "tp @s 0 -60 -6 0 8")));
+        STEPS.add(new Step(30, "back view", mc -> shot(mc, "p2_back")));
         STEPS.add(new Step(5, "quit", mc -> mc.stop()));
     }
 

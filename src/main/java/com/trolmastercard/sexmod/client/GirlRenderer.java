@@ -18,11 +18,17 @@ import org.jspecify.annotations.Nullable;
 public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> extends GeoEntityRenderer<GirlEntity, R> {
     /** Prop rigs that the original mod only showed during specific actions. */
     private GirlType catalogType;
+    private final GirlType type;
+    private static final software.bernie.geckolib.constant.dataticket.DataTicket<KoboldLook.Data> LOOK =
+            software.bernie.geckolib.constant.dataticket.DataTicket.create("sexmod_look", KoboldLook.Data.class);
     private static final String[] HIDDEN_BONES = {"items", "coin", "bedSlimeLayer"};
     private static final String[] FUTA_BONES = {"futa", "futaBallLR", "futaBallLL", "futaCock", "cockParticles", "futaCockTip", "futaCockTipDirHelp"};
 
     public GirlRenderer(EntityRendererProvider.Context context, GirlType type) {
         super(context, new GirlGeoModel(type));
+        this.type = type;
+        if (type.renderScale != 1.0F) this.withScale(type.renderScale);
+        this.withRenderLayer(BoneTintLayer::new);
         this.withRenderLayer(PartnerSkinLayer::new);
         this.withRenderLayer(ArmorLayer::new);
         this.withRenderLayer(HandItemsLayer::new);
@@ -39,6 +45,11 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
         }
         renderState.addGeckolibData(GirlGeoModel.ARMOR, tints);
         this.catalogType = girl.girlType();
+        if (girl.girlType() == GirlType.KOBOLD) {
+            KoboldLook.Data look = KoboldLook.read(girl, girl.hasCue("renderEgg"));
+            renderState.addGeckolibData(LOOK, look);
+            renderState.addGeckolibData(BoneTintLayer.TINTS, look.tints());
+        }
         // A rider on Galath's back is a passenger in the ordinary sense (the vanilla player model draws him), not a scene partner.
         if (girl.getFirstPassenger() instanceof AbstractClientPlayer partner && !girl.isFlightRide()) {
             Minecraft client = Minecraft.getInstance();
@@ -53,6 +64,13 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
                 renderState.addGeckolibData(PartnerSkinLayer.FIRST_PERSON, true);
             }
         }
+    }
+
+    @Override
+    public void scaleModelForRender(RenderPassInfo<R> renderPassInfo, float widthScale, float heightScale) {
+        KoboldLook.Data look = renderPassInfo.renderState().getGeckolibData(LOOK);
+        float k = look == null ? 1.0F : look.scale() / this.type.renderScale;
+        super.scaleModelForRender(renderPassInfo, widthScale * k, heightScale * k);
     }
 
     @Override
@@ -92,6 +110,8 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
         for (String bone : renderPassInfo.model().boneLookup().get().keySet()) {
             if (bone.startsWith("armor")) snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));
         }
+        KoboldLook.Data look = renderPassInfo.renderState().getGeckolibData(LOOK);
+        if (look != null) KoboldLook.adjust(look, renderPassInfo.model().boneLookup().get().keySet(), snapshots);
         // Galath's futa bones: drawn unless this client turned /futa off.
         if (this.catalogType == GirlType.GALATH && !Config.FUTA.get()) {
             for (String bone : FUTA_BONES) snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));

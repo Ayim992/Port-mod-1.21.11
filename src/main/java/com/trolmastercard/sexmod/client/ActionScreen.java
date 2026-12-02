@@ -29,9 +29,16 @@ public class ActionScreen extends Screen {
             // Galath: the ground scenes only when she is standing; in the air only the ride.
             if (realGalath && !girl.galathBrain().grounded() && !GirlActions.RIDE.equals(action.id())) continue;
             if (!realGalath && GirlActions.RIDE.equals(action.id())) continue; // only a real Galath carries her master
+            var me = net.minecraft.client.Minecraft.getInstance().player;
+            if (action.extras().masterOnly() && (me == null || !me.getUUID().equals(girl.getOwnerId()))) continue;
             Component name = Component.translatable(action.translationKey());
-            this.options.add(new Option(action.id(), action.cost() == null ? name
-                    : Component.translatable("gui.sexmod.cost", name, action.count(), new ItemStack(action.cost()).getHoverName())));
+            Component label = action.cost() == null ? name
+                    : Component.translatable("gui.sexmod.cost", name, action.count(), new ItemStack(action.cost()).getHoverName());
+            if (action.extras().cost2() != null && action.cost() != null) {
+                label = Component.translatable("gui.sexmod.cost2", name, action.count(), new ItemStack(action.cost()).getHoverName(),
+                        action.extras().count2(), new ItemStack(action.extras().cost2()).getHoverName());
+            }
+            this.options.add(new Option(action.id(), label));
         }
         if (girl.girlType().follower && !girl.isPlayerForm() && !girl.isGalath() && (girl.girlType() != com.trolmastercard.sexmod.GirlType.BEE || girl.isTamed())) {
             var me = net.minecraft.client.Minecraft.getInstance().player;

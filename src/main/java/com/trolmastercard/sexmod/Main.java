@@ -50,6 +50,18 @@ public class Main {
     public static final DeferredHolder<Item, Item> GIRL_WAND = ITEMS.register("girl_wand", () -> new com.trolmastercard.sexmod.item.GirlWandItem(
             new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("girl_wand"))).stacksTo(1)));
 
+    public static final DeferredHolder<Item, Item> KOBOLD_EGG = ITEMS.register("kobold_egg", () -> new com.trolmastercard.sexmod.item.KoboldEggItem(
+            new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("kobold_egg"))).stacksTo(16)));
+    public static final DeferredHolder<Item, Item> TRIBE_EGG = ITEMS.register("tribe_egg", () -> new com.trolmastercard.sexmod.item.TribeEggItem(
+            new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("tribe_egg"))).stacksTo(16)));
+    public static final DeferredHolder<Item, Item> DRAGON_STAFF = ITEMS.register("dragon_staff", () -> new com.trolmastercard.sexmod.item.DragonStaffItem(
+            new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("dragon_staff"))).stacksTo(1).rarity(net.minecraft.world.item.Rarity.RARE)));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<com.trolmastercard.sexmod.kobold.KoboldEggEntity>> KOBOLD_EGG_ENTITY = ENTITY_TYPES.register("kobold_egg", () ->
+            EntityType.Builder.<com.trolmastercard.sexmod.kobold.KoboldEggEntity>of(com.trolmastercard.sexmod.kobold.KoboldEggEntity::new, MobCategory.MISC)
+                    .sized(0.45F, 0.6F).clientTrackingRange(8).updateInterval(10)
+                    .build(ResourceKey.create(Registries.ENTITY_TYPE, id("kobold_egg"))));
+
     public static final DeferredHolder<Item, Item> GALATH_COIN = ITEMS.register("galath_coin", () -> new com.trolmastercard.sexmod.item.GalathCoinItem(
             new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("galath_coin"))).stacksTo(1).rarity(net.minecraft.world.item.Rarity.EPIC)));
 
@@ -128,6 +140,9 @@ public class Main {
             event.accept(ALLIES_LAMP.get());
             event.accept(LUNA_ROD.get());
             event.accept(GIRL_WAND.get());
+            event.accept(DRAGON_STAFF.get());
+            event.accept(TRIBE_EGG.get());
+            event.accept(KOBOLD_EGG.get());
         }
     }
 
@@ -157,6 +172,11 @@ public class Main {
                     && player.level().getEntity(payload.entityId()) instanceof GirlEntity girl) {
                 girl.performAction(player, payload.action());
             }
+        });
+        registrar.playToClient(com.trolmastercard.sexmod.kobold.StaffPayloads.Open.TYPE, com.trolmastercard.sexmod.kobold.StaffPayloads.Open.CODEC,
+                (payload, context) -> com.trolmastercard.sexmod.kobold.StaffPayloads.openScreen.accept(payload));
+        registrar.playToServer(com.trolmastercard.sexmod.kobold.StaffPayloads.Command.TYPE, com.trolmastercard.sexmod.kobold.StaffPayloads.Command.CODEC, (payload, context) -> {
+            if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) com.trolmastercard.sexmod.kobold.StaffPayloads.handle(player, payload);
         });
         registrar.playToServer(AdvancePayload.TYPE, AdvancePayload.CODEC, (payload, context) -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer player

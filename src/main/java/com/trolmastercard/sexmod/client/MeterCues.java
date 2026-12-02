@@ -79,6 +79,7 @@ public final class MeterCues {
     /** Applies the horny-meter effect of an animation cue, if the original had one. */
     public static void apply(String character, String cue) {
         double[] entry = MAP.get(character + "|" + cue);
+        if (entry == null) entry = ExtraCues.METER.get(character + "|" + cue);
         if (entry == null) return;
         if (entry[1] > 0) HornyMeter.reset();
         if (entry[2] > 0) HornyMeter.show();

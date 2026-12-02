@@ -33,6 +33,7 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -67,6 +68,14 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private static final EntityDataAccessor<Integer> BOOST_CHARGES = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.INT);
     /** The bee's "horny flag": she is tamed (and may follow, have a home and keep a chest) once a scene with her has gone her way. */
     private static final EntityDataAccessor<Boolean> TAMED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
+    /** Kobold and goblin looks: body colour, eye colour (KoboldColor names), the DNA genes ("a-b-c-...") and the body size. */
+    private static final EntityDataAccessor<String> BODY_COLOR = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> EYE_COLOR = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DNA = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Float> BODY_SIZE = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.FLOAT);
+    /** The tribe a kobold belongs to (a UUID, empty for none) and whether she leads it. */
+    private static final EntityDataAccessor<String> TRIBE = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Boolean> LEADER = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> PLAYER_FORM = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> SUMMON_FIRST = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final double MAX_ACTION_DISTANCE_SQ = 8.0 * 8.0;
@@ -80,6 +89,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     private final GirlType girlType;
     private final com.trolmastercard.sexmod.galath.@Nullable GalathBrain galathBrain;
+    private final com.trolmastercard.sexmod.kobold.@Nullable KoboldBrain koboldBrain;
     private final GirlInventory inventory = new GirlInventory(this);
     private final SimpleContainer storage = new SimpleContainer(27);
     private @Nullable BlockPos home;
@@ -104,6 +114,9 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private int summonTicks;
     private int actionClipTicks;
     private int nextAttack;
+    /** Kobold: ticks until the mating press lays an egg for the partner, and who the partner is. */
+    private int eggTicks;
+    private @Nullable UUID scenePartner;
     /** The roll after a bee scene; replaceable so tests can decide it. */
     public java.util.function.BooleanSupplier tameRoll = () -> this.random.nextBoolean();
     /** Bee: ticks into the afterglow after a scene (heart or angry particles, and the roll that tames her). */
@@ -123,6 +136,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         super(entityType, level);
         this.girlType = girlType;
         this.galathBrain = girlType == GirlType.GALATH ? new com.trolmastercard.sexmod.galath.GalathBrain(this) : null;
+        this.koboldBrain = girlType == GirlType.KOBOLD ? new com.trolmastercard.sexmod.kobold.KoboldBrain(this) : null;
         if (girlType.companion) {
             this.inventory.setItem(GirlInventory.WEAPON, new ItemStack(Items.IRON_SWORD));
             this.inventory.setItem(GirlInventory.BOW, new ItemStack(Items.BOW));
@@ -160,6 +174,11 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     public com.trolmastercard.sexmod.galath.GalathBrain galathBrain() {
         if (this.galathBrain == null) throw new IllegalStateException(this.girlType + " has no Galath brain");
         return this.galathBrain;
+    }
+
+    public com.trolmastercard.sexmod.kobold.KoboldBrain koboldBrain() {
+        if (this.koboldBrain == null) throw new IllegalStateException(this.girlType + " has no kobold brain");
+        return this.koboldBrain;
     }
 
     public boolean isGalath() {
@@ -218,6 +237,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         builder.define(FLIGHT_RIDE, false);
         builder.define(BOOST_CHARGES, 0);
         builder.define(TAMED, false);
+        builder.define(BODY_COLOR, "");
+        builder.define(EYE_COLOR, "");
+        builder.define(DNA, "");
+        builder.define(BODY_SIZE, 0.25F);
+        builder.define(TRIBE, "");
+        builder.define(LEADER, false);
         builder.define(HIDDEN_BONES, "");
     }
 
@@ -233,6 +258,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     }
 
     private void setAnimation(String clip) {
+        if (this.girlType == GirlType.KOBOLD && "mating_press_cum".equals(clip)) this.eggTicks = 132;
         this.entityData.set(ANIMATION, clip);
         this.entityData.set(ANIMATION_SEQ, this.getAnimationSeq() + 1);
         this.stageTicks = 0;
@@ -352,6 +378,76 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     public void setTamed(boolean tamed) {
         this.entityData.set(TAMED, tamed);
+    }
+
+    public String bodyColor() {
+        return this.entityData.get(BODY_COLOR);
+    }
+
+    public void setBodyColor(String color) {
+        this.entityData.set(BODY_COLOR, color);
+    }
+
+    public String eyeColor() {
+        return this.entityData.get(EYE_COLOR);
+    }
+
+    public void setEyeColor(String color) {
+        this.entityData.set(EYE_COLOR, color);
+    }
+
+    public String dna() {
+        return this.entityData.get(DNA);
+    }
+
+    public void setDna(String dna) {
+        this.entityData.set(DNA, dna);
+    }
+
+    public float bodySize() {
+        return this.entityData.get(BODY_SIZE);
+    }
+
+    public void setBodySize(float size) {
+        this.entityData.set(BODY_SIZE, Math.max(0.0F, Math.min(0.25F, size)));
+    }
+
+    public @Nullable UUID tribeId() {
+        String raw = this.entityData.get(TRIBE);
+        if (raw.isEmpty()) return null;
+        try {
+            return UUID.fromString(raw);
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+
+    public void setTribe(@Nullable UUID tribe) {
+        this.entityData.set(TRIBE, tribe == null ? "" : tribe.toString());
+    }
+
+    public boolean isTribeLeader() {
+        return this.entityData.get(LEADER);
+    }
+
+    public void setTribeLeader(boolean leader) {
+        this.entityData.set(LEADER, leader);
+    }
+
+    /** Client: animation cues that have fired during the current clip (the egg bone shows after "renderEgg"). */
+    private final java.util.Set<String> cues = new java.util.HashSet<>();
+    private int cueSeq = -1;
+
+    public void noteCue(String cue) {
+        if (this.cueSeq != this.getAnimationSeq()) {
+            this.cues.clear();
+            this.cueSeq = this.getAnimationSeq();
+        }
+        this.cues.add(cue);
+    }
+
+    public boolean hasCue(String cue) {
+        return this.cueSeq == this.getAnimationSeq() && this.cues.contains(cue);
     }
 
     /** Galath's boost pips while she is being ridden (0 to 3). */
@@ -522,7 +618,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             }
             bedSpot = found.spot();
         }
-        if (action.cost() != null && !this.isPlayerForm() && !charge(player, new ItemStack(action.cost()), action.count())) return;
+        if (action.extras().masterOnly() && !player.getUUID().equals(this.getOwnerId())) {
+            player.displayClientMessage(Component.translatable("msg.sexmod.master_only", this.getDisplayName()), true);
+            return;
+        }
+        if (!this.isPlayerForm() && !this.chargeAction(player, action)) return;
+        action = this.withPayment(player, action);
         if (bedSpot != null) {
             // The original sends the girl to the bed first; the scene starts when she gets there.
             this.pendingBed = new PendingBed(action, player.getUUID(), bedSpot, 0);
@@ -532,11 +633,17 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.startScene(player, action);
     }
 
+    /** For tests: a customer picks the mating press, which only her master is offered. */
+    public void performMating(ServerPlayer player) {
+        this.performAction(player, "mating");
+    }
+
     /** Begins the chosen scene (after payment and, for bedded scenes, after the walk to the bed). */
     private void startScene(ServerPlayer player, GirlActions.Action action) {
         AnimationIndex index = AnimationIndex.get(this.girlType);
         if (this.galathBrain != null) this.galathBrain.land();
         this.scene = action;
+        this.scenePartner = player.getUUID();
         this.lockRotation();
         if (action.partner()) {
             player.startRiding(this, true, false);
@@ -700,6 +807,37 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         if (clip != null && clip.loops()) this.nextStage();
     }
 
+    /** Customers of a kobold go through her payment clip first; her master and the horny do not. */
+    private GirlActions.Action withPayment(ServerPlayer player, GirlActions.Action action) {
+        String clip = action.extras().paymentClip();
+        if (clip == null || !AnimationIndex.get(this.girlType).has(clip)) return action;
+        if (player.getUUID().equals(this.getOwnerId()) || player.hasEffect(com.trolmastercard.sexmod.registry.ModEffects.HORNY)) return action;
+        java.util.List<String> stages = new java.util.ArrayList<>(action.stages());
+        stages.add(0, clip);
+        return action.withStages(stages);
+    }
+
+    /** Both prices at once: nothing is taken unless the player can pay everything. */
+    private boolean chargeAction(ServerPlayer player, GirlActions.Action action) {
+        java.util.List<ItemStack> prices = new java.util.ArrayList<>();
+        if (action.cost() != null) prices.add(new ItemStack(action.cost(), action.count()));
+        if (action.extras().cost2() != null) prices.add(new ItemStack(action.extras().cost2(), action.extras().count2()));
+        if (prices.isEmpty() || player.isCreative() || player.hasEffect(com.trolmastercard.sexmod.registry.ModEffects.HORNY)) return true;
+        if (this.girlType == GirlType.KOBOLD && player.getUUID().equals(this.getOwnerId())) return true; // a kobold does not charge her own master
+        var inventory = player.getInventory();
+        for (ItemStack price : prices) {
+            int found = inventory.clearOrCountMatchingItems(stack -> ItemStack.isSameItem(stack, price), 0, player.inventoryMenu.getCraftSlots());
+            if (found < price.getCount()) {
+                player.displayClientMessage(Component.translatable("msg.sexmod.need", price.getCount(), price.getHoverName()), true);
+                return false;
+            }
+        }
+        for (ItemStack price : prices) {
+            inventory.clearOrCountMatchingItems(stack -> ItemStack.isSameItem(stack, price), price.getCount(), player.inventoryMenu.getCraftSlots());
+        }
+        return true;
+    }
+
     private static boolean charge(ServerPlayer player, ItemStack price, int count) {
         if (player.isCreative() || player.hasEffect(com.trolmastercard.sexmod.registry.ModEffects.HORNY)) return true;
         var inventory = player.getInventory();
@@ -723,7 +861,10 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.tickBedWalk();
         this.tickWild();
         if (this.girlType == GirlType.BEE) this.tickAfterglow();
+        if ((this.girlType == GirlType.KOBOLD || this.girlType == GirlType.GOBLIN) && this.dna().isEmpty()) this.randomizeLook();
         if (this.galathBrain != null) this.galathBrain.tick();
+        if (this.koboldBrain != null && this.level() instanceof ServerLevel serverLevel) this.koboldBrain.tick(serverLevel);
+        if (this.eggTicks > 0 && --this.eggTicks == 0) this.layEgg();
         if (this.actionClipTicks > 0 && --this.actionClipTicks == 0 && this.galathBrain == null) this.setActionClip("");
         if (this.scene == null) {
             // Scenes are not saved, but riding is: after a reload the partner would stay mounted
@@ -811,6 +952,25 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             }
         }
         if (this.girlType == GirlType.SLIME) this.tickSlime();
+    }
+
+    /** The mating press ends with an egg for the partner, in the tribe's colour and laid for the tribe. */
+    private void layEgg() {
+        if (this.scenePartner == null || !(this.level().getPlayerByUUID(this.scenePartner) instanceof ServerPlayer partner)) return;
+        ItemStack egg = com.trolmastercard.sexmod.item.KoboldEggItem.create(com.trolmastercard.sexmod.kobold.KoboldColor.byName(this.bodyColor()), this.tribeId());
+        if (!partner.getInventory().add(egg)) partner.drop(egg, false);
+        this.playSound(com.trolmastercard.sexmod.registry.ModSounds.pick("misc.plob", this.random), 1.0F, 1.0F);
+        partner.displayClientMessage(Component.translatable("msg.sexmod.egg_laid", this.getDisplayName()), true);
+    }
+
+    /** A fresh kobold or goblin gets its own colours, genes and size (a name tag renames her). */
+    public void randomizeLook() {
+        RandomSource r = this.random;
+        this.setBodyColor(com.trolmastercard.sexmod.kobold.KoboldColor.random(r).name());
+        this.setEyeColor(com.trolmastercard.sexmod.kobold.KoboldColor.random(r).name());
+        this.setDna(r.nextInt(8) + "-" + r.nextInt(3) + "-" + r.nextInt(7) + "-" + r.nextInt(5) + "-" + r.nextInt(3) + "-" + r.nextInt(3) + "-" + r.nextInt(4) + "-" + r.nextInt(2));
+        this.setBodySize(r.nextFloat() * 0.25F);
+        if (!this.hasCustomName()) this.setCustomName(Component.literal(com.trolmastercard.sexmod.kobold.KoboldNames.random(r)));
     }
 
     /**
@@ -1021,6 +1181,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
         if (this.isGalath() && !this.isPlayerForm()) return this.hurtGalath(level, source, amount);
+        if (this.girlType == GirlType.KOBOLD && !this.isPlayerForm()) return this.hurtKobold(level, source, amount);
         // The original characters enter their own states instead of dying to player hits.
         if (source.getEntity() instanceof Player) return false;
         if (this.girlType.companion && this.hasOwner() && !this.isDowned() && amount >= this.getHealth()) {
@@ -1060,6 +1221,41 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             return true;
         }
         return super.hurtServer(level, source, amount);
+    }
+
+    /** Kobolds are hurt by anybody but their master; a hit calls the tribe to arms. IN_WALL damage lifts her out instead. */
+    private boolean hurtKobold(ServerLevel level, DamageSource source, float amount) {
+        if (source.is(net.minecraft.world.damagesource.DamageTypes.IN_WALL)) {
+            this.teleportTo(this.getX(), this.getY() + 1.0, this.getZ());
+            return false;
+        }
+        Entity attacker = source.getEntity();
+        if (attacker != null && attacker.getUUID().equals(this.getOwnerId())) return false;
+        if (attacker instanceof Player player && player.isCreative()) return false;
+        var manager = com.trolmastercard.sexmod.kobold.TribeManager.get(level);
+        var tribe = manager.tribe(this.tribeId());
+        if (tribe != null && attacker instanceof net.minecraft.world.entity.LivingEntity living && !(living instanceof GirlEntity)) {
+            tribe.alertTicks = 1200;
+            tribe.combatants.add(living.getUUID());
+            if (level.getGameTime() - tribe.lastAlert > 200 && tribe.master != null && level.getPlayerByUUID(tribe.master) instanceof Player master) {
+                tribe.lastAlert = level.getGameTime();
+                master.displayClientMessage(Component.translatable("msg.sexmod.tribe_attacked").withStyle(net.minecraft.ChatFormatting.RED), true);
+            }
+        }
+        return super.hurtServer(level, source, amount);
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        super.die(source);
+        if (this.girlType == GirlType.KOBOLD && this.level() instanceof ServerLevel level) com.trolmastercard.sexmod.kobold.TribeManager.onMemberDeath(level, this);
+    }
+
+    @Override
+    public InteractionResult interact(Player player, InteractionHand hand) {
+        // only a kobold's master renames her with a name tag
+        if (this.girlType == GirlType.KOBOLD && player.getItemInHand(hand).is(Items.NAME_TAG) && !player.getUUID().equals(this.getOwnerId())) return InteractionResult.PASS;
+        return super.interact(player, hand);
     }
 
     @Override
@@ -1148,8 +1344,16 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         output.putInt("HornyTimer", this.hornyTimer);
         if (this.isParalyzed()) output.putBoolean("Paralyzed", true);
         if (this.entityData.get(TAMED)) output.putBoolean("Tamed", true);
+        if (!this.dna().isEmpty()) {
+            output.putString("Dna", this.dna());
+            output.putString("BodyColor", this.bodyColor());
+            output.putString("EyeColor", this.eyeColor());
+            output.putFloat("BodySize", this.bodySize());
+        }
+        output.storeNullable("Tribe", UUIDUtil.CODEC, this.tribeId());
+        if (this.isTribeLeader()) output.putBoolean("Leader", true);
         net.minecraft.world.ContainerHelper.saveAllItems(output, this.inventory.getItems());
-        if (this.girlType.storage) net.minecraft.world.ContainerHelper.saveAllItems(output.child("Storage"), this.storage.getItems());
+        if (this.girlType.storage || this.girlType == GirlType.KOBOLD) net.minecraft.world.ContainerHelper.saveAllItems(output.child("Storage"), this.storage.getItems());
     }
 
     @Override
@@ -1164,6 +1368,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.birthTimer = input.getIntOr("BirthTimer", 0);
         this.hornyTimer = input.getIntOr("HornyTimer", 3200);
         this.setTamed(input.getBooleanOr("Tamed", false));
+        this.setDna(input.getStringOr("Dna", ""));
+        this.setBodyColor(input.getStringOr("BodyColor", ""));
+        this.setEyeColor(input.getStringOr("EyeColor", ""));
+        this.setBodySize(input.getFloatOr("BodySize", 0.25F));
+        this.setTribe(input.read("Tribe", UUIDUtil.CODEC).orElse(null));
+        this.setTribeLeader(input.getBooleanOr("Leader", false));
         if (this.galathBrain != null && input.getBooleanOr("Paralyzed", false) && !this.hasOwner()) {
             this.setParalyzed(true);
             this.galathBrain.restoreParalysis();
@@ -1171,7 +1381,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.inventory.clearContent();
         net.minecraft.world.ContainerHelper.loadAllItems(input, this.inventory.getItems());
         this.syncEquipment();
-        if (this.girlType.storage) {
+        if (this.girlType.storage || this.girlType == GirlType.KOBOLD) {
             this.storage.clearContent();
             net.minecraft.world.ContainerHelper.loadAllItems(input.childOrEmpty("Storage"), this.storage.getItems());
         }

@@ -32,6 +32,7 @@ neoForge {
             client()
             systemProperty 'sexmod.clienttest', 'true'
             if (project.hasProperty('clienttestMode')) systemProperty 'sexmod.clienttest.mode', project.property('clienttestMode')
+            if (project.hasProperty('previewTypes')) systemProperty 'sexmod.preview.types', project.property('previewTypes')
             programArguments.addAll '--width', '1280', '--height', '720'
         }
         data {

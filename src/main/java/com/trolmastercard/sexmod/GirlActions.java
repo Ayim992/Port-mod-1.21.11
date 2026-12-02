@@ -24,9 +24,23 @@ public final class GirlActions {
     public static final String STORAGE = "storage";
     public static final String RIDE = "ride";
 
-    public record Action(String id, @Nullable Item cost, int count, boolean partner, boolean stripFirst, List<String> stages, GirlBeds.Rule bed) {
+    /** A second price, whether only her master may choose it, and the payment clip played first for customers who pay. */
+    public record Extras(@Nullable Item cost2, int count2, boolean masterOnly, @Nullable String paymentClip) {
+        public static final Extras NONE = new Extras(null, 0, false, null);
+    }
+
+    public record Action(String id, @Nullable Item cost, int count, boolean partner, boolean stripFirst, List<String> stages, GirlBeds.Rule bed, Extras extras) {
         public Action(String id, @Nullable Item cost, int count, boolean partner, boolean stripFirst, List<String> stages) {
-            this(id, cost, count, partner, stripFirst, stages, GirlBeds.Rule.NONE);
+            this(id, cost, count, partner, stripFirst, stages, GirlBeds.Rule.NONE, Extras.NONE);
+        }
+
+        public Action(String id, @Nullable Item cost, int count, boolean partner, boolean stripFirst, List<String> stages, GirlBeds.Rule bed) {
+            this(id, cost, count, partner, stripFirst, stages, bed, Extras.NONE);
+        }
+
+        /** The same action with other stages (a payment clip in front, say). */
+        public Action withStages(List<String> newStages) {
+            return new Action(this.id, this.cost, this.count, this.partner, this.stripFirst, newStages, this.bed, this.extras);
         }
 
         public String translationKey() {
@@ -72,6 +86,13 @@ public final class GirlActions {
         add(GirlType.GALATH, scene("bed", null, 0, false, "bed_slow", "bed_fast", "bed_cum"));
         add(GirlType.GALATH, new Action(RIDE, null, 0, false, false, List.of("controlled_flight")));
 
+        // Kobold: customers pay three gold ingots and an iron pickaxe (after the payment clip); only her master gets the mating press.
+        Extras kobold = new Extras(Items.IRON_PICKAXE, 1, false, "paymentBackpack");
+        add(GirlType.KOBOLD, new Action("oral", Items.GOLD_INGOT, 3, true, false, List.of("blowjobStart", "blowjobSlowL", "blowjobFast", "blowjobCum"), GirlBeds.Rule.NONE, kobold));
+        add(GirlType.KOBOLD, new Action("anal", Items.GOLD_INGOT, 3, true, false, List.of("analStart", "analSoft", "analHard", "analCum"), GirlBeds.Rule.NONE, kobold));
+        add(GirlType.KOBOLD, new Action("mating", null, 0, true, false, List.of("mating_press_start", "mating_press_soft", "mating_press_hard", "mating_press_cum"),
+                GirlBeds.Rule.NONE, new Extras(null, 0, true, null)));
+
     }
 
     private GirlActions() {}
@@ -100,7 +121,7 @@ public final class GirlActions {
         for (Action action : ACTIONS.getOrDefault(type, List.of())) {
             List<String> stages = action.stages().stream().filter(index::has).toList();
             if (!stages.isEmpty()) {
-                result.add(new Action(action.id(), action.cost(), action.count(), action.partner(), action.stripFirst(), stages, action.bed()));
+                result.add(action.withStages(stages));
             }
         }
         return result;

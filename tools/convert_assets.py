@@ -5,7 +5,8 @@ usage: convert_assets.py <assets/sexmod dir>   (idempotent: skips if sources are
 import json, os, re, sys, shutil
 from decimal import Decimal
 root = sys.argv[1]
-SKIP = re.compile(r"mang|goblin|kobold", re.I)
+# Every character is converted. SEXMOD_SKIP="regex" (environment) leaves matching files out, for partial conversions.
+SKIP = re.compile(os.environ.get("SEXMOD_SKIP") or r"^(?!)", re.I)
 
 def is_timeline(o):
     return isinstance(o, dict) and o and all(re.fullmatch(r"-?\d+(\.\d+)?", k) for k in o)
@@ -39,14 +40,21 @@ def fix(o):
 def convert_anim(d):
     kept = {}
     for name, clip in d["animations"].items():
-        # The pounce clips (rape_prepare, rape_charge) belong to the wild attack and are never ported. The act clips are
-        # reused for Galath's owner-chosen "cowgirl" scene under neutral names.
+        # Galath's act clips keep their original names (the wild pounce uses them) and get neutral aliases for the
+        # owner-chosen "cowgirl" scene: cowgirl_intro, cowgirl0..2, cowgirl_cum, cowgirl_cum_idle.
         low = name.lower()
-        if "rape_prepare" in low or "rape_charge" in low: continue
-        if "rape" in low:
-            name = name.replace("rape_cum_idle", "cowgirl_cum_idle").replace("rape_cum", "cowgirl_cum").replace("rape_intro", "cowgirl_intro")
-            name = re.sub(r"rape(\d)", r"cowgirl\1", name)
-            if "rape" in name.lower(): continue
+        alias = None
+        if "rape" in low and "rape_prepare" not in low and "rape_charge" not in low:
+            alias = name.replace("rape_cum_idle", "cowgirl_cum_idle").replace("rape_cum", "cowgirl_cum").replace("rape_intro", "cowgirl_intro")
+            alias = re.sub(r"rape(\d)", r"cowgirl\1", alias)
+            if "rape" in alias.lower(): alias = None
+        if alias is not None:
+            ac = dict(clip)
+            if ac.get("bones"): ac["bones"] = fix(ac["bones"])
+            se = ac.get("sound_effects")
+            if isinstance(se, dict):
+                ac["sound_effects"] = {k: se[k] for k in sorted(se, key=lambda k: Decimal(k))}
+            kept[alias] = ac
         c = dict(clip)
         if c.get("bones"): c["bones"] = fix(c["bones"])
         se = c.get("sound_effects")

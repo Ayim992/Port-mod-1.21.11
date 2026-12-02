@@ -43,10 +43,13 @@ public final class ClientSetup {
             }
             event.registerEntityRenderer(Main.WILD_SLIME.get(), net.minecraft.client.renderer.entity.SlimeRenderer::new);
             event.registerEntityRenderer(Main.ENERGY_BALL.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
+            event.registerEntityRenderer(Main.KOBOLD_EGG_ENTITY.get(), KoboldEggRenderer::new);
+            com.trolmastercard.sexmod.kobold.StaffPayloads.openScreen = StaffScreens::open;
             GirlEntity.openMenu = girl -> Minecraft.getInstance().setScreen(new ActionScreen(girl));
             GirlEntity.openWardrobe = girl -> Minecraft.getInstance().setScreen(new WardrobeScreen(girl));
             com.trolmastercard.sexmod.form.PlayerForms.openPicker = form -> Minecraft.getInstance().setScreen(new GirlPickerScreen(form));
             GirlEntity.playCue = (girl, cue) -> {
+                girl.noteCue(cue);
                 CueSounds.play(girl, girl.girlType().id, cue);
                 CueDialogue.say(girl, girl.girlType().id, cue);
                 MeterCues.apply(girl.girlType().id, cue);

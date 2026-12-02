@@ -89,6 +89,11 @@ public final class SexmodGameTests {
         TESTS.put("go_home_throws_a_pearl_first", SexmodGameTests::goHomePearl);
         TESTS.put("transformed_player_edits_own_wardrobe", SexmodGameTests::ownWardrobe);
         TESTS.put("galath_stands_up_if_nobody_takes_her_surrender", SexmodGameTests::galathStandsUp);
+        TESTS.put("kobold_menu_price_and_payment_scene", SexmodGameTests::koboldPrice);
+        TESTS.put("kobold_mating_press_lays_an_egg_and_it_hatches", SexmodGameTests::koboldEgg);
+        TESTS.put("tribe_egg_claim_and_beds_gate", SexmodGameTests::tribeClaim);
+        TESTS.put("tribe_fells_a_tree_and_stores_the_loot", SexmodGameTests::tribeFells);
+        TESTS.put("tribe_rests_at_night_and_leader_fights", SexmodGameTests::tribeRestAndFight);
     }
 
     private SexmodGameTests() {}
@@ -426,10 +431,11 @@ public final class SexmodGameTests {
         var cowgirl = com.trolmastercard.sexmod.GirlActions.find(GirlType.GALATH, "cowgirl");
         h.assertTrue(cowgirl != null && cowgirl.stages().equals(java.util.List.of("cowgirl_intro", "cowgirl0", "cowgirl1", "cowgirl2", "cowgirl_cum")), "her cowgirl chain uses the restored clips");
         var galathClips = com.trolmastercard.sexmod.AnimationIndex.get(GirlType.GALATH);
-        h.assertTrue(!galathClips.has("rape_prepare") && !galathClips.has("rape_charge"), "the pounce clips stay out of the port");
+        h.assertTrue(galathClips.has("rape_prepare") && galathClips.has("rape_charge") && galathClips.has("cowgirl_intro"), "her wild attack clips and the neutral cowgirl aliases are there");
         var bia = com.trolmastercard.sexmod.GirlActions.forType(GirlType.BIA).stream().map(a -> a.id()).toList();
         h.assertTrue(bia.contains("talk") && bia.contains("anal"), "Bia can talk, got " + bia);
         for (GirlType type : GirlType.values()) {
+            if (type == GirlType.GOBLIN || type == GirlType.MANGLELIE) continue; // their scenes come with their own tests
             h.assertTrue(!com.trolmastercard.sexmod.GirlActions.forType(type).isEmpty(), type + " should have scenes");
         }
         h.succeed();
@@ -959,4 +965,154 @@ public final class SexmodGameTests {
                 })
                 .thenSucceed();
     }
+
+    // --- Kobold and her tribe ---------------------------------------------------------------------------
+
+    private static void koboldPrice(GameTestHelper h) {
+        h.assertTrue(com.trolmastercard.sexmod.GirlActions.forType(GirlType.KOBOLD).stream().map(a -> a.id()).toList().equals(java.util.List.of("oral", "anal", "mating")), "oral, anal and the mating press");
+        GirlEntity kobold = spawn(h, GirlType.KOBOLD, 8, 8);
+        ServerPlayer customer = survivalPlayer(h, kobold);
+        customer.getInventory().add(new ItemStack(Items.GOLD_INGOT, 3));
+        kobold.performAction(customer, "oral");
+        h.assertTrue(!kobold.inScene() && customer.getInventory().countItem(Items.GOLD_INGOT) == 3, "the gold alone is not the price, and nothing is taken");
+        customer.getInventory().add(new ItemStack(Items.IRON_PICKAXE));
+        kobold.performMating(customer);
+        h.assertTrue(!kobold.inScene(), "a customer does not get the mating press");
+        kobold.performAction(customer, "oral");
+        h.assertTrue(kobold.inScene() && kobold.getAnimation().equals("paymentBackpack"), "paid, she plays her payment clip first, got " + kobold.getAnimation());
+        h.assertTrue(customer.getInventory().countItem(Items.GOLD_INGOT) == 0 && customer.getInventory().countItem(Items.IRON_PICKAXE) == 0, "three gold and the pickaxe are taken");
+        // a real partner rides along: after the payment clip the scene itself begins
+        GirlEntity other = spawn(h, GirlType.KOBOLD, 3, 3);
+        ServerPlayer guest = levelPlayer(h, other);
+        other.performAction(guest, "oral");
+        h.assertTrue(other.getAnimation().equals("paymentBackpack"), "she pays first, got " + other.getAnimation());
+        h.succeedWhen(() -> h.assertTrue(other.getAnimation().equals("blowjobStart"), "then the scene itself begins, got " + other.getAnimation()));
+    }
+
+    private static void koboldEgg(GameTestHelper h) {
+        GirlEntity kobold = spawn(h, GirlType.KOBOLD, 8, 8);
+        ServerPlayer master = levelPlayer(h, kobold);
+        kobold.setOwner(master.getUUID());
+        kobold.setDna("0-0-0-0-0-0-0-0"); // a kobold with genes keeps her look (a fresh one rolls its own)
+        kobold.setBodyColor("RED");
+        kobold.performAction(master, "mating");
+        h.assertTrue(kobold.inScene() && kobold.getAnimation().equals("mating_press_start"), "her master needs no payment clip, got " + kobold.getAnimation());
+        // an egg laid for a tribe of her master's, one tick from hatching, and another that gets broken
+        var tribe = com.trolmastercard.sexmod.kobold.TribeManager.get(h.getLevel()).create(com.trolmastercard.sexmod.kobold.KoboldColor.BROWN);
+        tribe.master = master.getUUID();
+        var broken = Main.KOBOLD_EGG_ENTITY.get().create(h.getLevel(), net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
+        broken.snapTo(h.absoluteVec(new Vec3(3.5, 1.0, 3.5)));
+        broken.setTribe(tribe.id);
+        h.getLevel().addFreshEntity(broken);
+        h.assertTrue(broken.hurtServer(h.getLevel(), h.getLevel().damageSources().generic(), 1.0F) && broken.isRemoved(), "an egg breaks when it is hit");
+        var egg = Main.KOBOLD_EGG_ENTITY.get().create(h.getLevel(), net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
+        egg.snapTo(h.absoluteVec(new Vec3(5.5, 1.0, 3.5)));
+        egg.setColor(com.trolmastercard.sexmod.kobold.KoboldColor.BROWN);
+        egg.setTribe(tribe.id);
+        egg.setAge(com.trolmastercard.sexmod.kobold.KoboldEggEntity.HATCH_TICKS - 5);
+        h.getLevel().addFreshEntity(egg);
+        h.assertTrue(tribe.members.isEmpty(), "nobody has hatched yet");
+        h.succeedWhen(() -> {
+            kobold.advanceByPlayer(master);
+            ItemStack laid = ItemStack.EMPTY;
+            for (int slot = 0; slot < master.getInventory().getContainerSize(); slot++) {
+                if (master.getInventory().getItem(slot).is(Main.KOBOLD_EGG.get())) laid = master.getInventory().getItem(slot);
+            }
+            var data = laid.get(com.trolmastercard.sexmod.registry.ModComponents.EGG.get());
+            h.assertTrue(data != null && data.color().equals("RED"), "the press ends with an egg for him, in her colour");
+            h.assertTrue(tribe.members.size() == 1, "the other egg hatches into a member of the tribe");
+            GirlEntity born = (GirlEntity)h.getLevel().getEntity(tribe.members.iterator().next());
+            h.assertTrue(born != null && born.girlType() == GirlType.KOBOLD && born.bodyColor().equals("BROWN") && master.getUUID().equals(born.getOwnerId()), "same colour, same master");
+        });
+    }
+
+    private static void tribeClaim(GameTestHelper h) {
+        ServerPlayer master = levelPlayer(h, spawn(h, GirlType.JENNY, 2, 2));
+        var tribe = com.trolmastercard.sexmod.kobold.TribeManager.spawnTribe(h.getLevel(), h.absoluteVec(new Vec3(8.5, 1.0, 8.5)));
+        h.assertTrue(tribe.members.size() == 4 && tribe.leader != null && !tribe.claimed(), "four kobolds, one leader, nobody's yet");
+        GirlEntity leader = (GirlEntity)h.getLevel().getEntity(tribe.leader);
+        h.assertTrue(leader.isTribeLeader() && leader.bodySize() == 0.25F, "the biggest leads");
+        h.assertTrue(tribe.members.stream().allMatch(id -> h.getLevel().getEntity(id) instanceof GirlEntity k && k.bodyColor().equals(tribe.color.name())), "one colour for the tribe");
+        master.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Main.DRAGON_STAFF.get()));
+        com.trolmastercard.sexmod.kobold.StaffPayloads.handle(master, new com.trolmastercard.sexmod.kobold.StaffPayloads.Command(
+                com.trolmastercard.sexmod.kobold.StaffPayloads.CLAIM, tribe.id, BlockPos.ZERO, 0, "  "));
+        h.assertTrue(!tribe.claimed(), "a blank name claims nothing");
+        com.trolmastercard.sexmod.kobold.StaffPayloads.handle(master, new com.trolmastercard.sexmod.kobold.StaffPayloads.Command(
+                com.trolmastercard.sexmod.kobold.StaffPayloads.CLAIM, tribe.id, BlockPos.ZERO, 0, "The Sandy Scales Of Doom"));
+        h.assertTrue(tribe.claimed() && tribe.name.length() == 15 && tribe.follow, "named (15 letters at most) and claimed, following");
+        h.assertTrue(tribe.members.stream().allMatch(id -> master.getUUID().equals(((GirlEntity)h.getLevel().getEntity(id)).getOwnerId())), "every member is his");
+        // orders need a bed for every member
+        h.setBlock(new BlockPos(2, 1, 6), net.minecraft.world.level.block.Blocks.OAK_LOG);
+        com.trolmastercard.sexmod.kobold.StaffPayloads.handle(master, new com.trolmastercard.sexmod.kobold.StaffPayloads.Command(
+                com.trolmastercard.sexmod.kobold.StaffPayloads.FELL_TREE, tribe.id, h.absolutePos(new BlockPos(2, 1, 6)), 2, ""));
+        h.assertTrue(tribe.tasks.isEmpty(), "without beds for everybody the tribe does not work");
+        // another player cannot command it
+        ServerPlayer stranger = levelPlayer(h, spawn(h, GirlType.JENNY, 3, 3));
+        stranger.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Main.DRAGON_STAFF.get()));
+        boolean before = tribe.follow;
+        com.trolmastercard.sexmod.kobold.StaffPayloads.handle(stranger, new com.trolmastercard.sexmod.kobold.StaffPayloads.Command(
+                com.trolmastercard.sexmod.kobold.StaffPayloads.FOLLOW, tribe.id, BlockPos.ZERO, 0, ""));
+        h.assertTrue(tribe.follow == before, "only the master commands the tribe");
+        h.succeed();
+    }
+
+    private static void tribeFells(GameTestHelper h) {
+        ServerPlayer master = levelPlayer(h, spawn(h, GirlType.JENNY, 2, 2));
+        var level = h.getLevel();
+        var tribe = com.trolmastercard.sexmod.kobold.TribeManager.spawnTribe(level, h.absoluteVec(new Vec3(8.5, 1.0, 8.5)));
+        tribe.forcedRest = false;
+        tribe.master = master.getUUID();
+        tribe.follow = false;
+        for (var id : tribe.members) ((GirlEntity)level.getEntity(id)).setOwner(master.getUUID());
+        // a three-block tree beside them, and beds for everyone (two blocks each)
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(12, y, 8), net.minecraft.world.level.block.Blocks.OAK_LOG);
+        for (int i = 0; i < 8; i++) tribe.beds.add(h.absolutePos(new BlockPos(1 + i, 1, 1)));
+        // a chest to deliver to
+        h.setBlock(new BlockPos(9, 1, 9), net.minecraft.world.level.block.Blocks.CHEST);
+        tribe.chests.add(h.absolutePos(new BlockPos(9, 1, 9)));
+        master.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Main.DRAGON_STAFF.get()));
+        com.trolmastercard.sexmod.kobold.StaffPayloads.handle(master, new com.trolmastercard.sexmod.kobold.StaffPayloads.Command(
+                com.trolmastercard.sexmod.kobold.StaffPayloads.FELL_TREE, tribe.id, h.absolutePos(new BlockPos(12, 2, 8)), 2, ""));
+        h.assertTrue(tribe.tasks.size() == 1, "with the beds in place the order is taken");
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getBlockState(new BlockPos(12, 1, 8)).isAir() && h.getBlockState(new BlockPos(12, 2, 8)).isAir() && h.getBlockState(new BlockPos(12, 3, 8)).isAir(), "the tree is felled");
+            h.assertTrue(tribe.tasks.isEmpty(), "and the order is done");
+            int logs = 0;
+            for (var id : tribe.members) {
+                var bag = ((GirlEntity)level.getEntity(id)).storage();
+                for (int i = 0; i < bag.getContainerSize(); i++) if (bag.getItem(i).is(Items.OAK_LOG)) logs += bag.getItem(i).getCount();
+            }
+            var chest = (net.minecraft.world.Container)level.getBlockEntity(h.absolutePos(new BlockPos(9, 1, 9)));
+            for (int i = 0; i < chest.getContainerSize(); i++) if (chest.getItem(i).is(Items.OAK_LOG)) logs += chest.getItem(i).getCount();
+            h.assertTrue(logs == 3, "the three logs are with the tribe, got " + logs);
+        });
+    }
+
+    private static void tribeRestAndFight(GameTestHelper h) {
+        ServerPlayer master = levelPlayer(h, spawn(h, GirlType.JENNY, 2, 2));
+        var level = h.getLevel();
+        var tribe = com.trolmastercard.sexmod.kobold.TribeManager.spawnTribe(level, h.absoluteVec(new Vec3(8.5, 1.0, 8.5)));
+        tribe.master = master.getUUID();
+        tribe.follow = false;
+        tribe.forcedRest = true;
+        for (var id : tribe.members) ((GirlEntity)level.getEntity(id)).setOwner(master.getUUID());
+        h.assertTrue(com.trolmastercard.sexmod.kobold.TribeManager.get(level).tribe(tribe.id) == tribe, "the tribe is on the books");
+        GirlEntity leader = (GirlEntity)level.getEntity(tribe.leader);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(tribe.resting, "at night the tribe rests"))
+                .thenExecute(() -> {
+                    tribe.forcedRest = false;
+                    var zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(8, 1, 11));
+                    zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+                    zombie.setNoAi(true);
+                    GirlEntity member = (GirlEntity)level.getEntity(tribe.members.stream().filter(id -> !id.equals(tribe.leader)).findFirst().get());
+                    member.hurtServer(level, level.damageSources().mobAttack(zombie), 1.0F);
+                    h.assertTrue(tribe.alertTicks > 0 && tribe.combatants.contains(zombie.getUUID()), "a hurt member calls the tribe to arms");
+                    fightZombie = zombie;
+                })
+                .thenWaitUntil(() -> h.assertTrue(!fightZombie.isAlive() || fightZombie.getHealth() < fightZombie.getMaxHealth(), "the leader fights back"))
+                .thenSucceed();
+    }
+
+    private static net.minecraft.world.entity.LivingEntity fightZombie;
 }

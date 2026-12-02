@@ -34,5 +34,17 @@ public final class ModComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<GalathSoul>> GALATH_SOUL = COMPONENTS.registerComponentType("galath_soul",
             builder -> builder.persistent(GalathSoul.CODEC).networkSynchronized(GalathSoul.STREAM_CODEC));
 
+    /** A kobold egg's colour and the tribe it was laid for. */
+    public record EggData(String color, java.util.Optional<UUID> tribe) {
+        public static final Codec<EggData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.STRING.fieldOf("color").forGetter(EggData::color),
+                UUIDUtil.CODEC.optionalFieldOf("tribe").forGetter(EggData::tribe)).apply(instance, EggData::new));
+        public static final StreamCodec<ByteBuf, EggData> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, EggData::color, ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), EggData::tribe, EggData::new);
+    }
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<EggData>> EGG = COMPONENTS.registerComponentType("kobold_egg",
+            builder -> builder.persistent(EggData.CODEC).networkSynchronized(EggData.STREAM_CODEC));
+
     private ModComponents() {}
 }

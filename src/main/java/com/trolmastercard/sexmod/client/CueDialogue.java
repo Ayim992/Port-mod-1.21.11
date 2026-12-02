@@ -72,7 +72,11 @@ public final class CueDialogue {
     /** Shows the chat line tied to an animation cue, if the original had one. */
     public static void say(GirlEntity girl, String character, String cue) {
         String[] entry = MAP.get(character + "|" + cue);
-        if (entry == null) return;
+        if (entry == null) {
+            String key = ExtraCues.DIALOGUE.get(character + "|" + cue);
+            if (key == null) return;
+            entry = new String[] {key, "0"};
+        }
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.player.distanceToSqr(girl) > 40.0 * 40.0) return;
         Component speaker = entry[1].equals("1") ? client.player.getDisplayName() : girl.getDisplayName();

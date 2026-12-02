@@ -43,8 +43,22 @@ neoForge {
     mods { "${mod_id}" { sourceSet sourceSets.main; sourceSet sourceSets.gametest } }
 }
 
+configurations {
+    shade
+    implementation.extendsFrom shade
+}
+
 dependencies {
     implementation "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
+    // RAR4/RAR5 reader for the reskin browser (Apache 2.0, pure Java), shaded into the mod jar.
+    shade 'io.github.realburst:unrar5j:v2.0.4'
+}
+
+jar {
+    from('NOTICE.md') { into 'META-INF' }
+    from { configurations.shade.collect { it.isDirectory() ? it : zipTree(it) } } {
+        exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'module-info.class'
+    }
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

@@ -23,9 +23,14 @@ public final class ClientCommands {
 
     @SubscribeEvent
     public static void register(RegisterClientCommandsEvent event) {
-        // /models: the installed custom model packs
+        // /models: pick custom model packs from the archive and download them
         event.getDispatcher().register(Commands.literal("models").executes(context -> {
-            Minecraft.getInstance().schedule(() -> Minecraft.getInstance().setScreen(new ModelsScreen()));
+            Minecraft.getInstance().schedule(() -> Minecraft.getInstance().setScreen(new ModelDownloadScreen(null)));
+            return 1;
+        }));
+        // /reskins: the pack browser (apply, remove and order the installed packs)
+        event.getDispatcher().register(Commands.literal("reskins").executes(context -> {
+            Minecraft.getInstance().schedule(() -> ReskinBrowserScreen.show(Minecraft.getInstance(), null));
             return 1;
         }));
         // /whitelistserver [confirm]: trust the server you are on with custom models

@@ -27,6 +27,8 @@ public final class ClientSetup {
     private static final KeyMapping ADVANCE = new KeyMapping("key.sexmod.advance", InputConstants.Type.KEYSYM, InputConstants.KEY_G, CATEGORY);
     /** While transformed: the wardrobe for the player's own character (the original's "open character customisation menu", L). */
     private static final KeyMapping WARDROBE = new KeyMapping("key.sexmod.wardrobe", InputConstants.Type.KEYSYM, InputConstants.KEY_L, CATEGORY);
+    /** The reskin pack browser (the original's K key). */
+    private static final KeyMapping RESKINS = new KeyMapping("key.sexmod.reskins", InputConstants.Type.KEYSYM, InputConstants.KEY_K, CATEGORY);
 
     /** Camera mode to restore once the player leaves a scene; null while not in one. */
     private static @Nullable CameraType cameraBeforeScene;
@@ -67,6 +69,7 @@ public final class ClientSetup {
         public static void registerKeys(RegisterKeyMappingsEvent event) {
             event.register(ADVANCE);
             event.register(WARDROBE);
+            event.register(RESKINS);
         }
 
         @SubscribeEvent
@@ -91,6 +94,9 @@ public final class ClientSetup {
         @SubscribeEvent
         public static void onJoin(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingIn event) {
             PlayerSkinOverride.reset();
+            // The reskin packs applied for this world (or server) come back.
+            String world = ReskinManager.INSTANCE.worldKey();
+            if (world != null) Minecraft.getInstance().execute(() -> ReskinManager.INSTANCE.loadForWorld(world));
         }
 
         /** Girl wand, left click on a character: copies her wardrobe code to the clipboard (the original's "code$parts"). */
@@ -151,6 +157,9 @@ public final class ClientSetup {
                         }
                     }
                 }
+            }
+            while (RESKINS.consumeClick()) {
+                if (client.player != null && client.screen == null) ReskinBrowserScreen.show(client, null);
             }
             while (WARDROBE.consumeClick()) {
                 if (client.player == null || client.level == null || client.screen != null) continue;

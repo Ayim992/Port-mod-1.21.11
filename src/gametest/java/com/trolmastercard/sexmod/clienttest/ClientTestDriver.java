@@ -179,6 +179,10 @@ public final class ClientTestDriver {
             buildModelSteps();
             return;
         }
+        if ("reskin".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildReskinSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -669,7 +673,7 @@ public final class ClientTestDriver {
                 System.out.println("[clienttest] could not write the pack: " + e);
             }
         }));
-        STEPS.add(new Step(2, "open the models screen", mc -> mc.setScreen(new com.trolmastercard.sexmod.client.ModelsScreen())));
+        STEPS.add(new Step(2, "open the models screen", mc -> com.trolmastercard.sexmod.client.ReskinBrowserScreen.show(mc, null)));
         STEPS.add(new Step(15, "shot screen", mc -> shot(mc, "c1_screen")));
         STEPS.add(new Step(2, "reload", mc -> {
             mc.setScreen(null);
@@ -681,6 +685,165 @@ public final class ClientTestDriver {
         }
         STEPS.add(new Step(5, "after", mc -> shot(mc, "c2_after")));
         STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
+
+
+    /** Writes a zip with the given entries (name to bytes). */
+    private static void zip(java.nio.file.Path file, java.util.Map<String, byte[]> entries) throws java.io.IOException {
+        java.nio.file.Files.createDirectories(file.getParent());
+        try (var out = new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(file))) {
+            for (var entry : entries.entrySet()) {
+                out.putNextEntry(new java.util.zip.ZipEntry(entry.getKey()));
+                out.write(entry.getValue());
+                out.closeEntry();
+            }
+        }
+    }
+
+    private static byte[] png(int rgb, int size) throws java.io.IOException {
+        var image = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int x = 0; x < size; x++) for (int y = 0; y < size; y++) image.setRGB(x, y, 0xFF000000 | (((x + y) / 8) % 2 == 0 ? rgb : rgb ^ 0x303030));
+        var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image, "png", bytes);
+        return bytes.toByteArray();
+    }
+
+    private static void requeueUntilIdle(Minecraft mc) {
+        if (mc.getOverlay() != null) STEPS.addFirst(new Step(10, "still reloading", ClientTestDriver::requeueUntilIdle));
+    }
+
+    private static void awaitReload() {
+        STEPS.add(new Step(10, "wait for the reload", ClientTestDriver::requeueUntilIdle));
+    }
+
+    private static String sourceOf(Minecraft mc, String path) {
+        return mc.getResourceManager().getResource(com.trolmastercard.sexmod.Main.id(path)).map(resource -> resource.sourcePackId()).orElse("none");
+    }
+
+    private static com.trolmastercard.sexmod.reskin.ReskinEntry reskinEntry(String name) {
+        for (var entry : com.trolmastercard.sexmod.client.ReskinManager.INSTANCE.scan()) if (entry.displayName.equals(name)) return entry;
+        throw new IllegalStateException("no pack named " + name);
+    }
+
+    private static void buildReskinSteps() {
+        var manager = com.trolmastercard.sexmod.client.ReskinManager.INSTANCE;
+        String texture = "textures/entity/jenny/jenny.png";
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "gamerule send_command_feedback false");
+            command(mc, "time set noon");
+            command(mc, "weather clear");
+            command(mc, "tp @s 0 -60 0 180 0");
+            command(mc, "summon sexmod:jenny 0 -60 -3 {NoAI:1b,Rotation:[0f,0f]}");
+            manager.revertAll();
+        }));
+        awaitReload();
+        STEPS.add(new Step(40, "before", mc -> {
+            System.out.println("[clienttest] CHECK before: texture from " + sourceOf(mc, texture));
+            shot(mc, "r0_before");
+        }));
+        STEPS.add(new Step(2, "write two zip packs", mc -> {
+            try {
+                var root = com.trolmastercard.sexmod.client.ModelPacks.root();
+                // pink: the layout at the top, a preview picture and a decoy geometry file that must be ignored
+                zip(root.resolve("jenny/pink.zip"), java.util.Map.of(
+                        "assets/sexmod/textures/entity/jenny/jenny.png", png(0xFF00FF, 128),
+                        "pack.png", png(0xFF00FF, 64),
+                        "assets/sexmod/geo/jenny/jennydressed.geo.json", "{\"format_version\":\"1.12.0\",\"minecraft:geometry\":[{\"description\":{\"identifier\":\"geometry.fake_01\"}}]}".getBytes()));
+                // green: the layout one folder down, upper case names
+                zip(root.resolve("jenny/green.zip"), java.util.Map.of(
+                        "GREEN/assets/sexmod/textures/entity/jenny/Jenny.png", png(0x00FF00, 128),
+                        "GREEN/pack.png", png(0x00FF00, 64)));
+                manager.rescan();
+                System.out.println("[clienttest] CHECK scanned " + manager.scan().size() + " packs: " + manager.scan());
+            } catch (Exception e) {
+                System.out.println("[clienttest] could not write the packs: " + e);
+            }
+        }));
+        STEPS.add(new Step(2, "open the browser", mc -> com.trolmastercard.sexmod.client.ReskinBrowserScreen.show(mc, null)));
+        STEPS.add(new Step(40, "shot the list", mc -> shot(mc, "r1_list")));
+        STEPS.add(new Step(2, "apply pink", mc -> System.out.println("[clienttest] " + manager.apply(reskinEntry("pink.zip")).getString())));
+        awaitReload();
+        STEPS.add(new Step(30, "pink is on top", mc -> {
+            System.out.println("[clienttest] CHECK pink applied: texture from " + sourceOf(mc, texture) + ", geometry from " + sourceOf(mc, "geckolib/models/jenny/jennydressed.geo.json"));
+            shot(mc, "r2_pink_screen");
+        }));
+        STEPS.add(new Step(2, "close the screen", mc -> mc.setScreen(null)));
+        STEPS.add(new Step(30, "pink in the world", mc -> shot(mc, "r3_pink_world")));
+        STEPS.add(new Step(2, "apply green on top", mc -> System.out.println("[clienttest] " + manager.apply(reskinEntry("green.zip")).getString())));
+        awaitReload();
+        STEPS.add(new Step(30, "green is on top", mc -> {
+            System.out.println("[clienttest] CHECK green applied last: texture from " + sourceOf(mc, texture));
+            shot(mc, "r4_green_world");
+        }));
+        STEPS.add(new Step(2, "move green down", mc -> manager.move(reskinEntry("green.zip"), 1)));
+        awaitReload();
+        STEPS.add(new Step(30, "pink wins again", mc -> {
+            System.out.println("[clienttest] CHECK green moved down: texture from " + sourceOf(mc, texture));
+            shot(mc, "r5_pink_again");
+        }));
+        STEPS.add(new Step(2, "the saved list", mc -> {
+            try {
+                var file = mc.gameDirectory.toPath().resolve("sexmod/reskins/single-sexmod_clienttest.json");
+                System.out.println("[clienttest] CHECK saved for this world: " + (java.nio.file.Files.isRegularFile(file) ? java.nio.file.Files.readString(file) : "NO FILE"));
+            } catch (Exception e) {
+                System.out.println("[clienttest] CHECK saved list unreadable: " + e);
+            }
+        }));
+        STEPS.add(new Step(2, "revert all", mc -> manager.revertAll()));
+        awaitReload();
+        STEPS.add(new Step(30, "back to the mod's own", mc -> {
+            System.out.println("[clienttest] CHECK reverted: texture from " + sourceOf(mc, texture));
+            shot(mc, "r6_reverted");
+        }));
+        // The archive downloader against a server on this machine.
+        STEPS.add(new Step(2, "start an archive server", mc -> {
+            try {
+                var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+                byte[] blue = zipBytes(java.util.Map.of("assets/sexmod/textures/entity/bia/bia.png", png(0x0000FF, 128), "pack.png", png(0x0000FF, 64)));
+                server.createContext("/tree", exchange -> {
+                    byte[] body = ("{\"tree\":[{\"type\":\"blob\",\"path\":\"bia/Blue Bia.zip\",\"size\":" + blue.length + "},{\"type\":\"blob\",\"path\":\"jenny/Red Jenny.zip\",\"size\":123456},{\"type\":\"blob\",\"path\":\"kobold/Tribal.rar\",\"size\":4096}]}").getBytes();
+                    exchange.sendResponseHeaders(200, body.length);
+                    exchange.getResponseBody().write(body);
+                    exchange.close();
+                });
+                server.createContext("/raw/", exchange -> {
+                    exchange.sendResponseHeaders(200, blue.length);
+                    exchange.getResponseBody().write(blue);
+                    exchange.close();
+                });
+                server.start();
+                String base = "http://127.0.0.1:" + server.getAddress().getPort();
+                com.trolmastercard.sexmod.reskin.ArchiveIndex.configure(com.trolmastercard.sexmod.client.ModelPacks.root().resolve("archive_index.json"), base + "/tree", base + "/raw/");
+                mc.setScreen(new com.trolmastercard.sexmod.client.ModelDownloadScreen(null));
+            } catch (Exception e) {
+                System.out.println("[clienttest] could not start the archive server: " + e);
+            }
+        }));
+        STEPS.add(new Step(40, "the archive list", mc -> shot(mc, "r7_archive_list")));
+        STEPS.add(new Step(2, "download one pack", mc -> {
+            var packs = com.trolmastercard.sexmod.reskin.ArchiveIndex.state().packs();
+            System.out.println("[clienttest] CHECK archive index: " + packs);
+            var pick = packs.stream().filter(pack -> pack.name.equals("Blue Bia")).toList();
+            System.out.println("[clienttest] CHECK started: " + com.trolmastercard.sexmod.reskin.ModelDownloadManager.INSTANCE.start(pick, com.trolmastercard.sexmod.client.ModelPacks.root(), () -> mc.execute(manager::rescan)));
+        }));
+        STEPS.add(new Step(60, "downloaded", mc -> {
+            System.out.println("[clienttest] CHECK download: " + com.trolmastercard.sexmod.reskin.ModelDownloadManager.INSTANCE.snapshot());
+            System.out.println("[clienttest] CHECK packs now: " + manager.scan());
+            shot(mc, "r8_downloaded");
+        }));
+        STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
+
+    private static byte[] zipBytes(java.util.Map<String, byte[]> entries) throws java.io.IOException {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var out = new java.util.zip.ZipOutputStream(bytes)) {
+            for (var entry : entries.entrySet()) {
+                out.putNextEntry(new java.util.zip.ZipEntry(entry.getKey()));
+                out.write(entry.getValue());
+                out.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
     }
 
     private static void actOn(Minecraft mc, GirlType type, String action) {

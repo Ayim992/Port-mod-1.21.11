@@ -25,10 +25,10 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
 
 /**
- * Local custom models. Everything under {@code sexmod/custom_models/} that looks like resource-pack data (a folder with an
- * {@code assets} directory, or a zip) is mounted on top of the mod's own assets, so a pack can replace a character's model,
- * animations or texture, or add its own. Packs a trusted server pushed live under {@code servers/<server>/} and are only
- * mounted while the player is connected to that server.
+ * Local custom models. A folder under {@code sexmod/custom_models/} with an {@code assets} directory is mounted on top of the
+ * mod's own assets, so a pack can replace a character's model, animations or texture, or add its own. Zip and RAR archives are
+ * not mounted on sight: the reskin browser applies them, one stack per world ({@link ReskinManager}). Packs a trusted server
+ * pushed live under {@code servers/<server>/} and are only mounted while the player is connected to that server.
  */
 @EventBusSubscriber(modid = Main.MODID, value = Dist.CLIENT)
 public final class ModelPacks {
@@ -49,6 +49,7 @@ public final class ModelPacks {
                 Pack pack = create(found);
                 if (pack != null) consumer.accept(pack);
             }
+            ReskinManager.INSTANCE.mountPacks(consumer);
         });
     }
 
@@ -72,7 +73,7 @@ public final class ModelPacks {
                 if (Files.isDirectory(entry)) {
                     if (Files.isDirectory(entry.resolve("assets"))) found.add(new Found(entry, id(root, entry), name, false));
                     else if (depth < 2) collect(entry, root, depth + 1, found);
-                } else if (name.toLowerCase().endsWith(".zip")) {
+                } else if (name.toLowerCase().endsWith(".zip") && directory.startsWith(root.resolve("servers"))) {
                     found.add(new Found(entry, id(root, entry), name, true));
                 }
             }

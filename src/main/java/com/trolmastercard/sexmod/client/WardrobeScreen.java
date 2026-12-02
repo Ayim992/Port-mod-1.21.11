@@ -70,6 +70,7 @@ public class WardrobeScreen extends Screen {
         int x = this.width / 2 - 120;
         this.addRenderableWidget(Button.builder(Component.translatable("gui.sexmod.wardrobe.copy"), b -> this.copy()).bounds(x + 154, 31, 42, 20).build());
         this.addRenderableWidget(Button.builder(Component.translatable("gui.sexmod.wardrobe.paste"), b -> this.paste()).bounds(x + 198, 31, 42, 20).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("gui.sexmod.wardrobe.reskins"), b -> ReskinBrowserScreen.show(Minecraft.getInstance(), this.girl.girlType().id.equals("luna") ? "cat" : this.girl.girlType().id)).bounds(x + 242, 31, 60, 20).build());
     }
 
     public void copy() {

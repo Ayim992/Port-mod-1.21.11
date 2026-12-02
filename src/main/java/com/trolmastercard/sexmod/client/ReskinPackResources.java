@@ -44,6 +44,11 @@ final class ReskinPackResources extends AbstractPackResources {
                 }
                 byte[] bytes = ReskinReader.read(entry, op.name());
                 if (bytes == null) continue;
+                if (op.kind() == ReskinApplier.Kind.WEAR_CFG) {
+                    // a part's cfg is plain text and small; it is served as it is and checked when the parts are read
+                    if (bytes.length <= 16 * 1024) this.files.put(op.path(), () -> new ByteArrayInputStream(bytes));
+                    continue;
+                }
                 String text = new String(bytes, StandardCharsets.UTF_8);
                 String prepared = op.kind() == ReskinApplier.Kind.GEO ? ReskinApplier.prepareGeoJson(text) : ReskinApplier.prepareAnimationJson(text);
                 if (prepared == null) continue;

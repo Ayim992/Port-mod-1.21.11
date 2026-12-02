@@ -171,6 +171,18 @@ public class Main {
                 girl.applyWardrobe(player, payload.hidden());
             }
         });
+        registrar.playToServer(SetBodyPayload.TYPE, SetBodyPayload.CODEC, (payload, context) -> {
+            if (context.player() instanceof net.minecraft.server.level.ServerPlayer player
+                    && player.level().getEntity(payload.entityId()) instanceof GirlEntity girl) {
+                girl.applyBody(player, payload.dna(), payload.bodyColor(), payload.eyeColor(), payload.size());
+            }
+        });
+        registrar.playToServer(SetWearPayload.TYPE, SetWearPayload.CODEC, (payload, context) -> {
+            if (context.player() instanceof net.minecraft.server.level.ServerPlayer player
+                    && player.level().getEntity(payload.entityId()) instanceof GirlEntity girl) {
+                girl.applyWear(player, payload.parts());
+            }
+        });
         registrar.playToServer(ActionPayload.TYPE, ActionPayload.CODEC, (payload, context) -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer player
                     && player.level().getEntity(payload.entityId()) instanceof GirlEntity girl) {

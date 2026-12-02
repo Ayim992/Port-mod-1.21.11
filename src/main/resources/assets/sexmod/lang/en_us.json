@@ -383,5 +383,13 @@
  "gui.sexmod.nomodels.title": "No custom model packs yet",
  "gui.sexmod.nomodels.body": "Pick packs from the archive, or drop your own .zip or .rar packs in the folder.",
  "gui.sexmod.nomodels.browse": "Browse archive",
- "gui.sexmod.nomodels.github": "View on GitHub"
+ "gui.sexmod.nomodels.github": "View on GitHub",
+ "gui.sexmod.wardrobe.parts": "Parts",
+ "gui.sexmod.wardrobe.bones": "Bones",
+ "gui.sexmod.wardrobe.take_off": "Take off all",
+ "gui.sexmod.wardrobe.no_parts": "No wear parts for this character. Apply a pack that has some (reskins).",
+ "gui.sexmod.wardrobe.body": "Body",
+ "gui.sexmod.sliders.title": "%s - body",
+ "gui.sexmod.sliders.sent": "Sent. The server checks the change.",
+ "gui.sexmod.sliders.none": "This character has no adjustable parts."
 }

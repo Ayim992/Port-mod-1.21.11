@@ -99,6 +99,7 @@ public final class SexmodGameTests {
         GalathGameTests.add(TESTS);
         ModelGameTests.add(TESTS);
         ReskinGameTests.add(TESTS);
+        WearGameTests.add(TESTS);
     }
 
     private SexmodGameTests() {}

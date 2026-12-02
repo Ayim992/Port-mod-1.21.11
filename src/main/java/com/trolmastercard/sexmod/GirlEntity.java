@@ -60,6 +60,8 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private static final EntityDataAccessor<String> OWNER = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> DOWNED = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<String> HIDDEN_BONES = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
+    /** The wear parts she has on, comma separated names. */
+    private static final EntityDataAccessor<String> WEAR_PARTS = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
     /** A clip played by a mob action that moves (Galath's flight actions): unlike a scene it does not hold her still. */
     private static final EntityDataAccessor<String> ACTION_CLIP = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> ACTION_SEQ = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.INT);
@@ -325,6 +327,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         builder.define(TRIBE, "");
         builder.define(LEADER, false);
         builder.define(HIDDEN_BONES, "");
+        builder.define(WEAR_PARTS, "");
     }
 
     // --- synced state -------------------------------------------------------------------------
@@ -547,15 +550,55 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         return this.entityData.get(HIDDEN_BONES);
     }
 
-    /** Server: apply a wardrobe change from a player holding the girl wand within reach. */
-    public void applyWardrobe(Player player, String hidden) {
+    /** The wear parts she has on, by name. */
+    public java.util.List<String> wornParts() {
+        String names = this.entityData.get(WEAR_PARTS);
+        return names.isEmpty() ? java.util.List.of() : java.util.Arrays.asList(names.split(","));
+    }
+
+    /** Whether this player may change her wardrobe: her own transformed player, or whoever holds the wand within reach (and owns her, if she is owned). */
+    private boolean mayEditWardrobe(Player player) {
         // A transformed player edits their own character from the wardrobe key, no wand needed.
         boolean ownForm = this.isPlayerForm() && player.getUUID().equals(this.getOwnerId());
         boolean holdsWand = player.getMainHandItem().is(Main.GIRL_WAND.get()) || player.getOffhandItem().is(Main.GIRL_WAND.get());
-        if (!ownForm && (!holdsWand || player.distanceToSqr(this) > 64.0)) return;
-        if (this.hasOwner() && !player.getUUID().equals(this.getOwnerId())) return;
+        if (!ownForm && (!holdsWand || player.distanceToSqr(this) > 64.0)) return false;
+        return !this.hasOwner() || player.getUUID().equals(this.getOwnerId());
+    }
+
+    /** Server: apply a wardrobe change from a player holding the girl wand within reach. */
+    public void applyWardrobe(Player player, String hidden) {
+        if (!this.mayEditWardrobe(player)) return;
         String clean = hidden.replaceAll("[^A-Za-z0-9_,]", "");
         this.entityData.set(HIDDEN_BONES, clean.length() > 7000 ? clean.substring(0, 7000) : clean);
+    }
+
+    /** Server: change a kobold's or goblin's look from the body sliders (the same rules as the wardrobe; every value is checked). */
+    public void applyBody(Player player, String dna, String bodyColor, String eyeColor, float size) {
+        if (!this.mayEditWardrobe(player)) return;
+        if (this.girlType == GirlType.GOBLIN) {
+            String[] parts = dna.split("-", -1);
+            if (parts.length != com.trolmastercard.sexmod.goblin.GoblinLook.RANGES.length) return;
+            this.setDna(com.trolmastercard.sexmod.goblin.GoblinLook.join(com.trolmastercard.sexmod.goblin.GoblinLook.genes(dna)));
+        } else if (this.girlType == GirlType.KOBOLD) {
+            String clean = com.trolmastercard.sexmod.kobold.KoboldGenes.valid(dna);
+            if (clean == null) return;
+            this.setDna(clean);
+            for (com.trolmastercard.sexmod.kobold.KoboldColor color : com.trolmastercard.sexmod.kobold.KoboldColor.values()) {
+                if (color.name().equals(bodyColor)) this.setBodyColor(color.name());
+                if (color.name().equals(eyeColor)) this.setEyeColor(color.name());
+            }
+            if (!Float.isNaN(size)) this.setBodySize(size);
+        }
+    }
+
+    /** Server: put wear parts on her (the same rules as the wardrobe). Names are plain and at most 16 of them. */
+    public void applyWear(Player player, String parts) {
+        if (!this.mayEditWardrobe(player)) return;
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        for (String piece : parts.split(",")) {
+            if (com.trolmastercard.sexmod.wear.WearCfg.validName(piece.strip()) && names.size() < 16) names.add(piece.strip());
+        }
+        this.entityData.set(WEAR_PARTS, String.join(",", names));
     }
 
     public GirlInventory inventory() {
@@ -1159,7 +1202,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         }
         this.setBodyColor(com.trolmastercard.sexmod.kobold.KoboldColor.random(r).name());
         this.setEyeColor(com.trolmastercard.sexmod.kobold.KoboldColor.random(r).name());
-        this.setDna(r.nextInt(8) + "-" + r.nextInt(3) + "-" + r.nextInt(7) + "-" + r.nextInt(5) + "-" + r.nextInt(3) + "-" + r.nextInt(3) + "-" + r.nextInt(4) + "-" + r.nextInt(2));
+        this.setDna(com.trolmastercard.sexmod.kobold.KoboldGenes.random(r));
         this.setBodySize(r.nextFloat() * 0.25F);
         if (!this.hasCustomName()) this.setCustomName(Component.literal(com.trolmastercard.sexmod.kobold.KoboldNames.random(r)));
     }
@@ -1567,6 +1610,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         output.storeNullable("Home", BlockPos.CODEC, this.home);
         output.putBoolean("Downed", this.isDowned());
         output.putString("HiddenBones", this.hiddenBones());
+        output.putString("WearParts", this.entityData.get(WEAR_PARTS));
         output.putInt("SlimeProgress", this.slimeProgress);
         output.putInt("BirthTimer", this.birthTimer);
         output.putInt("HornyTimer", this.hornyTimer);
@@ -1594,6 +1638,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.home = input.read("Home", BlockPos.CODEC).orElse(null);
         this.entityData.set(DOWNED, input.getBooleanOr("Downed", false));
         this.entityData.set(HIDDEN_BONES, input.getStringOr("HiddenBones", ""));
+        this.entityData.set(WEAR_PARTS, input.getStringOr("WearParts", ""));
         this.slimeProgress = input.getIntOr("SlimeProgress", 0);
         this.birthTimer = input.getIntOr("BirthTimer", 0);
         this.hornyTimer = input.getIntOr("HornyTimer", 3200);

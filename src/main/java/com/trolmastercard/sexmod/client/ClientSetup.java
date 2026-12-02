@@ -105,7 +105,7 @@ public final class ClientSetup {
             Minecraft client = Minecraft.getInstance();
             if (!event.isAttack() || client.player == null || !client.player.getMainHandItem().is(Main.GIRL_WAND.get())) return;
             if (!(client.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit) || !(hit.getEntity() instanceof GirlEntity girl)) return;
-            client.keyboardHandler.setClipboard(com.trolmastercard.sexmod.WardrobeCode.format(girl.girlType(), girl.hiddenBones()));
+            client.keyboardHandler.setClipboard(com.trolmastercard.sexmod.WardrobeCode.format(girl.girlType(), girl.hiddenBones(), String.join(",", girl.wornParts())));
             client.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("msg.sexmod.wand_copied", girl.getDisplayName()), true);
             event.setSwingHand(false);
             event.setCanceled(true);

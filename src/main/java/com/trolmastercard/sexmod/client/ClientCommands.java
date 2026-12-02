@@ -61,6 +61,7 @@ public final class ClientCommands {
                 return 0;
             }
             ClientPacketDistributor.sendToServer(new SetBonesPayload(target.getId(), String.join(",", parsed.bones())));
+            if (!parsed.parts().isEmpty()) ClientPacketDistributor.sendToServer(new com.trolmastercard.sexmod.SetWearPayload(target.getId(), String.join(",", parsed.parts())));
             context.getSource().sendSuccess(() -> Component.translatable("msg.sexmod.modelcode_sent"), false);
             return 1;
         })));

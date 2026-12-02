@@ -37,6 +37,7 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
         if (type == GirlType.GALATH) this.withRenderLayer(SecondBodyLayer::new);
         this.withRenderLayer(ArmorLayer::new);
         this.withRenderLayer(HandItemsLayer::new);
+        this.withRenderLayer(WearLayer::new);
     }
 
     @Override
@@ -49,6 +50,13 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
             for (int slot = 0; slot < 4; slot++) tints[slot] = ArmorBones.tint(girl.getItemBySlot(ArmorBones.SLOTS[slot]));
         }
         renderState.addGeckolibData(GirlGeoModel.ARMOR, tints);
+        // Wear parts she has on (the ones that exist, fit her and show in her state) and the light in front of her for SEXMOD lighting.
+        java.util.List<com.trolmastercard.sexmod.wear.WearPart> worn = WearRegistry.resolve(girl.wornParts(), girl.girlType(), girl.isDressed());
+        if (!worn.isEmpty()) {
+            renderState.addGeckolibData(WearLayer.PARTS, worn);
+            net.minecraft.world.phys.Vec3 front = girl.getEyePosition().add(net.minecraft.world.phys.Vec3.directionFromRotation(0.0F, girl.yBodyRot));
+            renderState.addGeckolibData(WearLayer.LOOK_LIGHT, net.minecraft.client.renderer.LevelRenderer.getLightColor(girl.level(), net.minecraft.core.BlockPos.containing(front)));
+        }
         this.catalogType = girl.girlType();
         if (girl.girlType() == GirlType.KOBOLD) {
             KoboldLook.Data look = KoboldLook.read(girl, girl.hasCue("renderEgg"));
@@ -128,6 +136,13 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
         BoneCatalog.record(this.catalogType, renderPassInfo.model().boneLookup().get().keySet());
         for (String bone : renderPassInfo.renderState().getOrDefaultGeckolibData(GirlGeoModel.HIDDEN, "").split(",")) {
             if (!bone.isEmpty()) snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));
+        }
+        // The bones a worn part hides.
+        java.util.List<com.trolmastercard.sexmod.wear.WearPart> worn = renderPassInfo.renderState().getGeckolibData(WearLayer.PARTS);
+        if (worn != null) {
+            for (com.trolmastercard.sexmod.wear.WearPart part : worn) {
+                for (String bone : part.bonesToHide()) snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));
+            }
         }
         // Clothing that armor replaces is hidden under it (the original's Top/Bottom/Attachments groups).
         int[] tints = renderPassInfo.renderState().getOrDefaultGeckolibData(GirlGeoModel.ARMOR, new int[] {-1, -1, -1, -1});

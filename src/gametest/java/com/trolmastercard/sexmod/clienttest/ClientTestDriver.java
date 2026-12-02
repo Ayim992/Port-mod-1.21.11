@@ -183,6 +183,10 @@ public final class ClientTestDriver {
             buildReskinSteps();
             return;
         }
+        if ("wear".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildWearSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -844,6 +848,87 @@ public final class ClientTestDriver {
             }
         }
         return bytes.toByteArray();
+    }
+
+
+    private static byte[] hatGeo(String name) {
+        return ("{\"format_version\":\"1.12.0\",\"minecraft:geometry\":[{\"description\":{\"identifier\":\"geometry." + name + "\",\"texture_width\":16,\"texture_height\":16,"
+                + "\"visible_bounds_width\":2,\"visible_bounds_height\":2,\"visible_bounds_offset\":[0,1,0]},\"bones\":[{\"name\":\"customHead\",\"pivot\":[0,31.05,0],"
+                + "\"cubes\":[{\"origin\":[-6,31.05,-6],\"size\":[12,3,12],\"uv\":[0,0]},{\"origin\":[-3,34,-3],\"size\":[6,5,6],\"uv\":[0,0]}]}]}]}").getBytes();
+    }
+
+    private static void buildWearSteps() {
+        var manager = com.trolmastercard.sexmod.client.ReskinManager.INSTANCE;
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "gamerule send_command_feedback false");
+            command(mc, "time set midnight");
+            command(mc, "weather clear");
+            command(mc, "tp @s 0 -60 0 180 5");
+            manager.revertAll();
+        }));
+        awaitReload();
+        STEPS.add(new Step(2, "write the part packs", mc -> {
+            try {
+                var root = com.trolmastercard.sexmod.client.ModelPacks.root();
+                // the original's flat layout: name.cfg + name.geo.json + name.png, one folder down
+                for (String[] part : new String[][] {{"hatd", "DEFAULT", "0xFF8000"}, {"hats", "SEXMOD", "0x00C0FF"}, {"hatn", "NONE", "0xFF00C0"}}) {
+                    zip(root.resolve("parts/" + part[0] + ".zip"), java.util.Map.of(
+                            "Parts/" + part[0] + ".cfg", ("wear_type=HEAD\nwhich_girls=JENNY\nwhich_lighting=" + part[1] + "\nauthor=test\nenable_when_nude=yes\nversion=1.0\n").getBytes(),
+                            "Parts/" + part[0] + ".geo.json", hatGeo(part[0]),
+                            "Parts/" + part[0] + ".png", png(Integer.decode(part[2]), 16)));
+                }
+                manager.rescan();
+                System.out.println("[clienttest] CHECK parts packs: " + manager.scan());
+                for (var entry : manager.scan()) System.out.println("[clienttest] " + manager.apply(entry).getString());
+            } catch (Exception e) {
+                System.out.println("[clienttest] could not write the parts: " + e);
+            }
+        }));
+        awaitReload();
+        STEPS.add(new Step(20, "the parts are known", mc -> {
+            System.out.println("[clienttest] CHECK wear registry: " + com.trolmastercard.sexmod.client.WearRegistry.all().stream().map(part -> part.name() + "=" + part.type() + "/" + part.lighting()).toList()
+                    + " errors=" + com.trolmastercard.sexmod.client.WearRegistry.errors());
+            command(mc, "summon sexmod:jenny -3 -60 -4 {NoAI:1b,Rotation:[0f,0f],WearParts:\"hatd\"}");
+            command(mc, "summon sexmod:jenny 0 -60 -4 {NoAI:1b,Rotation:[0f,0f],WearParts:\"hats\"}");
+            command(mc, "summon sexmod:jenny 3 -60 -4 {NoAI:1b,Rotation:[0f,0f],WearParts:\"hatn\"}");
+            command(mc, "summon sexmod:jenny 6 -60 -4 {NoAI:1b,Rotation:[0f,0f]}");
+        }));
+        STEPS.add(new Step(60, "three hats at night", mc -> shot(mc, "w0_hats")));
+        STEPS.add(new Step(2, "close up", mc -> command(mc, "tp @s 0 -59 -1 180 10")));
+        STEPS.add(new Step(30, "close up shot", mc -> shot(mc, "w1_closeup")));
+        STEPS.add(new Step(2, "the wardrobe parts page", mc -> {
+            GirlEntity girl = find(mc, GirlType.JENNY);
+            if (girl != null) mc.setScreen(new com.trolmastercard.sexmod.client.WardrobeScreen(girl).showParts());
+        }));
+        STEPS.add(new Step(20, "wardrobe shot", mc -> shot(mc, "w2_wardrobe")));
+        // the body sliders on a kobold
+        STEPS.add(new Step(2, "a kobold and the wand", mc -> {
+            mc.setScreen(null);
+            command(mc, "tp @s 6 -59 -6 180 5");
+            command(mc, "summon sexmod:kobold 6 -60 -9 {NoAI:1b,Rotation:[0f,0f]}");
+            command(mc, "give @s sexmod:girl_wand");
+        }));
+        STEPS.add(new Step(30, "hold the wand", mc -> mc.player.getInventory().setSelectedSlot(1)));
+        STEPS.add(new Step(10, "before the sliders", mc -> shot(mc, "w3_kobold_before")));
+        STEPS.add(new Step(2, "open the sliders", mc -> {
+            GirlEntity kobold = find(mc, GirlType.KOBOLD);
+            System.out.println("[clienttest] CHECK kobold before: dna=" + kobold.dna() + " body=" + kobold.bodyColor() + " eyes=" + kobold.eyeColor() + " size=" + kobold.bodySize());
+            mc.setScreen(new com.trolmastercard.sexmod.client.BodySlidersScreen(kobold));
+        }));
+        STEPS.add(new Step(10, "sliders shot", mc -> shot(mc, "w4_sliders")));
+        STEPS.add(new Step(2, "move the sliders", mc -> {
+            var screen = (com.trolmastercard.sexmod.client.BodySlidersScreen)mc.screen;
+            screen.setOption(1, 2);
+            screen.setOption(3, 6);
+            screen.setOption(0, 100);
+        }));
+        STEPS.add(new Step(20, "after the sliders", mc -> {
+            GirlEntity kobold = find(mc, GirlType.KOBOLD);
+            System.out.println("[clienttest] CHECK kobold after: dna=" + kobold.dna() + " body=" + kobold.bodyColor() + " eyes=" + kobold.eyeColor() + " size=" + kobold.bodySize());
+            mc.setScreen(null);
+        }));
+        STEPS.add(new Step(20, "kobold changed", mc -> shot(mc, "w5_kobold_after")));
+        STEPS.add(new Step(5, "quit", mc -> mc.stop()));
     }
 
     private static void actOn(Minecraft mc, GirlType type, String action) {

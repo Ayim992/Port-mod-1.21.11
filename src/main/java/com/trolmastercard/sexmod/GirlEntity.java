@@ -114,6 +114,8 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private record PendingBed(GirlActions.Action action, UUID player, GirlBeds.Spot spot, int ticks) {}
     /** Luna: ticks spent idle without an owner; once high enough she goes fishing. */
     public int fishingIdle;
+    /** Ellie: the same, after which she sits down on a bed. */
+    public int bedIdle;
     /** Set by PlayerForms while the owner of a player-form character has accepted a scene request. */
     public boolean approvedRequest;
     /** Allie only: 0 not summoned, 1 intro playing, 2 waiting for the wish, 3 vanishing. */
@@ -283,6 +285,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         });
         this.goalSelector.addGoal(4, new CompanionGoals.SlimeHop(this));
         this.goalSelector.addGoal(4, new CompanionGoals.LunaFishing(this));
+        this.goalSelector.addGoal(4, new CompanionGoals.EllieSit(this));
         this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0F));
         this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
     }

@@ -341,5 +341,6 @@
  "msg.sexmod.modelcode_bad": "That is not a valid model code.",
  "msg.sexmod.modelcode_no_target": "Look at a character, or transform into one first.",
  "msg.sexmod.modelcode_wrong_girl": "That code is for %s.",
- "msg.sexmod.modelcode_sent": "Model code sent."
+ "msg.sexmod.modelcode_sent": "Model code sent.",
+ "item.sexmod.winchester": "Winchester"
 }

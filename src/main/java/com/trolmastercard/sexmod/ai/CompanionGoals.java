@@ -274,6 +274,98 @@ public final class CompanionGoals {
     }
 
     /** Luna, when nobody owns her, wanders to the water after a while and fishes. */
+    /**
+     * Ellie, when nobody has her: after a long idle she walks to the side of a bed nearby and sits down on it (the original's sit-down
+     * flow: "sitdown" for 109 ticks, then "sitdownidle", with her "come to mommy" line for a player who comes near). A hit, a scene or a
+     * master ends it.
+     */
+    public static final class EllieSit extends Goal {
+        private static final int IDLE_NEEDED = 2400;
+        private static final int SIT_TICKS = 1800;
+        private static final int DOWN_TICKS = 109;
+        private final GirlEntity girl;
+        private com.trolmastercard.sexmod.GirlBeds.@Nullable Spot spot;
+        private int timeout;
+        private int seated;
+        private boolean greeted;
+
+        public EllieSit(GirlEntity girl) {
+            this.girl = girl;
+            this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            if (this.girl.girlType() != com.trolmastercard.sexmod.GirlType.ELLIE || this.girl.hasOwner() || this.girl.isReturningHome() || this.girl.inScene() || this.girl.isPlayerForm()) return false;
+            this.girl.bedIdle += 2;
+            if (this.girl.bedIdle < IDLE_NEEDED) return false;
+            var found = com.trolmastercard.sexmod.GirlBeds.find(this.girl.level(), this.girl.blockPosition(), com.trolmastercard.sexmod.GirlBeds.Rule.ANY);
+            if (found.spot() == null) {
+                this.girl.bedIdle = IDLE_NEEDED / 2;
+                return false;
+            }
+            this.spot = found.spot();
+            return true;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return this.spot != null && !this.girl.hasOwner() && !this.girl.inScene() && this.girl.hurtTime == 0 && (this.seated > 0 ? this.seated < SIT_TICKS : this.timeout > 0);
+        }
+
+        @Override
+        public void start() {
+            this.timeout = 600;
+            this.seated = 0;
+            this.greeted = false;
+            this.girl.getNavigation().moveTo(this.spot.stand().x, this.spot.stand().y, this.spot.stand().z, 0.35);
+        }
+
+        @Override
+        public void tick() {
+            if (this.spot == null) return;
+            if (this.seated == 0) {
+                this.timeout--;
+                // she walks to the bed (trying again now and then) and, like the bed walk of the scenes, settles on the exact spot
+                // once she is close or has been at it for 200 ticks
+                double away = this.girl.position().distanceToSqr(this.spot.stand());
+                if (away > 2.5 && this.timeout > 400) {
+                    if (this.timeout % 40 == 0) this.girl.getNavigation().moveTo(this.spot.stand().x, this.spot.stand().y, this.spot.stand().z, 0.35);
+                    return;
+                }
+                this.girl.getNavigation().stop();
+                this.girl.setPos(this.spot.stand());
+                this.girl.setYRot(this.spot.yaw());
+                this.girl.yBodyRot = this.spot.yaw();
+                this.girl.setYHeadRot(this.spot.yaw());
+                this.seated = 1;
+                this.girl.setActionClip("sitdown", DOWN_TICKS);
+                return;
+            }
+            this.seated++;
+            this.girl.getNavigation().stop();
+            this.girl.setDeltaMovement(this.girl.getDeltaMovement().multiply(0.0, 1.0, 0.0));
+            if (this.seated == DOWN_TICKS + 2) this.girl.setActionClip("sitdownidle");
+            if (!this.greeted && this.seated > DOWN_TICKS && this.girl.level().getNearestPlayer(this.girl, 6.0) != null) {
+                this.greeted = true;
+                this.girl.say("ellie.dialogue.cometomommy");
+            }
+        }
+
+        @Override
+        public void stop() {
+            if (this.seated > 0) this.girl.setActionClip("");
+            this.spot = null;
+            this.seated = 0;
+            this.girl.bedIdle = 0;
+            this.girl.getNavigation().stop();
+        }
+
+        public boolean sitting() {
+            return this.seated > 0;
+        }
+    }
+
     public static final class LunaFishing extends Goal {
         private static final int IDLE_NEEDED = 1200;
         private final GirlEntity girl;

@@ -44,6 +44,9 @@ public class Main {
     public static final DeferredHolder<Item, Item> ALLIES_LAMP = ITEMS.register("allies_lamp", () -> new com.trolmastercard.sexmod.item.AlliesLampItem(
             new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("allies_lamp"))).stacksTo(1)));
 
+    /** The original's Winchester: a placeholder with no behaviour (its model was a blank entity renderer). */
+    public static final DeferredHolder<Item, Item> WINCHESTER = ITEMS.register("winchester", () -> new Item(
+            new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("winchester"))).stacksTo(1)));
     public static final DeferredHolder<Item, Item> LUNA_ROD = ITEMS.register("luna_rod", () -> new net.minecraft.world.item.FishingRodItem(
             new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id("luna_rod"))).durability(64)));
 
@@ -139,6 +142,7 @@ public class Main {
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             event.accept(ALLIES_LAMP.get());
             event.accept(LUNA_ROD.get());
+            event.accept(WINCHESTER.get());
             event.accept(GIRL_WAND.get());
             event.accept(DRAGON_STAFF.get());
             event.accept(TRIBE_EGG.get());

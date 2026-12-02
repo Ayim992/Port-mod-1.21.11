@@ -94,6 +94,7 @@ public final class SexmodGameTests {
         TESTS.put("tribe_egg_claim_and_beds_gate", SexmodGameTests::tribeClaim);
         TESTS.put("tribe_fells_a_tree_and_stores_the_loot", SexmodGameTests::tribeFells);
         TESTS.put("tribe_rests_at_night_and_leader_fights", SexmodGameTests::tribeRestAndFight);
+        TESTS.put("ellie_sits_on_a_bed_when_nobody_has_her_and_gets_up_for_a_master", SexmodGameTests::ellieSits);
         GoblinGameTests.add(TESTS);
         GalathGameTests.add(TESTS);
         ModelGameTests.add(TESTS);
@@ -1123,4 +1124,24 @@ public final class SexmodGameTests {
     }
 
     private static net.minecraft.world.entity.LivingEntity fightZombie;
+
+    private static void ellieSits(GameTestHelper h) {
+        var foot = net.minecraft.world.level.block.Blocks.RED_BED.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.FOOT)
+                .setValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING, net.minecraft.core.Direction.EAST);
+        h.setBlock(new BlockPos(12, 1, 8), foot);
+        h.setBlock(new BlockPos(13, 1, 8), foot.setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        GirlEntity ellie = spawn(h, GirlType.ELLIE, 6, 8);
+        ellie.bedIdle = 2400;
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(ellie.actionClip().equals("sitdown"), "after a long idle she sits down on a bed, was '" + ellie.actionClip() + "'"))
+                .thenWaitUntil(() -> h.assertTrue(ellie.actionClip().equals("sitdownidle"), "then sits idle, was '" + ellie.actionClip() + "'"))
+                .thenExecute(() -> {
+                    var bed = h.absolutePos(new BlockPos(12, 1, 8));
+                    h.assertTrue(ellie.position().distanceTo(net.minecraft.world.phys.Vec3.atBottomCenterOf(bed)) < 2.2, "beside the bed");
+                    ellie.setOwner(java.util.UUID.randomUUID());
+                })
+                .thenWaitUntil(() -> h.assertTrue(ellie.actionClip().isEmpty(), "a master has her up again"))
+                .thenSucceed();
+    }
 }

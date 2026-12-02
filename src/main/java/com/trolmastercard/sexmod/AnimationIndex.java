@@ -32,8 +32,11 @@ public final class AnimationIndex {
             "ellie|bowcharge", "ellie|carry_intro", "ellie|cowgirlstart", "ellie|dash", "ellie|missionary_start", "ellie|sitdown", "ellie|throwpearl",
             "galath|bed_cum", "galath|corrupt_cum", "galath|cowgirl_cum",
             "kobold|blowjobstart", "kobold|blowjobcum", "kobold|analcum", "kobold|mating_press_start", "kobold|mating_press_cum",
+            "goblin|paizuri_cum", "goblin|nelson_intro", "goblin|breeding_cum_1", "goblin|breeding_cum_2", "goblin|breeding_cum_3",
             "jenny|blowjobcum", "jenny|bowcharge", "jenny|doggycum", "jenny|doggystart", "jenny|paizuri_cum", "jenny|paizuri_start", "jenny|throwpearl",
             "luna|bowcharge", "luna|sitting_cum", "luna|touch_boobs_cum");
+    /** Clips whose scene stage ends sooner than the clip does (the original ended them from a cue or a timer): ticks. */
+    private static final Map<String, Integer> CAPS = Map.of("goblin|jump_1", 26, "goblin|breeding_cum_1", 100, "goblin|paizuri_cum", 39, "goblin|nelson_cum", 33);
     private final Map<String, Clip> clips = new HashMap<>();
 
     private AnimationIndex(GirlType type) {
@@ -59,6 +62,10 @@ public final class AnimationIndex {
 
     public static synchronized AnimationIndex get(GirlType type) {
         return CACHE.computeIfAbsent(type, AnimationIndex::new);
+    }
+
+    public static @Nullable Integer cap(GirlType type, String shortName) {
+        return CAPS.get(type.id + "|" + shortName.toLowerCase());
     }
 
     public @Nullable Clip clip(String shortName) {

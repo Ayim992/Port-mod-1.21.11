@@ -21,6 +21,10 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
     private final GirlType type;
     private static final software.bernie.geckolib.constant.dataticket.DataTicket<KoboldLook.Data> LOOK =
             software.bernie.geckolib.constant.dataticket.DataTicket.create("sexmod_look", KoboldLook.Data.class);
+    private static final software.bernie.geckolib.constant.dataticket.DataTicket<java.util.Set<String>> LOOK_HIDDEN =
+            software.bernie.geckolib.constant.dataticket.DataTicket.create("sexmod_look_hidden", (Class<java.util.Set<String>>)(Class<?>)java.util.Set.class);
+    private static final software.bernie.geckolib.constant.dataticket.DataTicket<Boolean> PREGNANT =
+            software.bernie.geckolib.constant.dataticket.DataTicket.create("sexmod_pregnant", Boolean.class);
     private static final String[] HIDDEN_BONES = {"items", "coin", "bedSlimeLayer"};
     private static final String[] FUTA_BONES = {"futa", "futaBallLR", "futaBallLL", "futaCock", "cockParticles", "futaCockTip", "futaCockTipDirHelp"};
 
@@ -50,6 +54,12 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
             renderState.addGeckolibData(LOOK, look);
             renderState.addGeckolibData(BoneTintLayer.TINTS, look.tints());
         }
+        if (girl.girlType() == GirlType.GOBLIN) {
+            GoblinRender.Data look = GoblinRender.read(girl);
+            renderState.addGeckolibData(BoneTintLayer.TINTS, look.tints());
+            renderState.addGeckolibData(LOOK_HIDDEN, look.hidden());
+            renderState.addGeckolibData(PREGNANT, girl.goblinPregnant());
+        }
         // A rider on Galath's back is a passenger in the ordinary sense (the vanilla player model draws him), not a scene partner.
         if (girl.getFirstPassenger() instanceof AbstractClientPlayer partner && !girl.isFlightRide()) {
             Minecraft client = Minecraft.getInstance();
@@ -63,6 +73,19 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
             if (partner == client.player && client.options.getCameraType().isFirstPerson()) {
                 renderState.addGeckolibData(PartnerSkinLayer.FIRST_PERSON, true);
             }
+        } else if (girl.girlType() == GirlType.GOBLIN && girl.carrierId() != null && !girl.actionClip().isEmpty() && !girl.actionClip().startsWith("throw")
+                && girl.level().getPlayerByUUID(girl.carrierId()) instanceof AbstractClientPlayer carrier) {
+            // someone holds her: the arms of the rig in her model are the carrier's
+            Minecraft client = Minecraft.getInstance();
+            if (carrier == client.player && PlayerSkinOverride.applies()) {
+                renderState.addGeckolibData(PartnerSkinLayer.SKIN, PlayerSkinOverride.texture());
+                renderState.addGeckolibData(PartnerSkinLayer.SLIM, PlayerSkinOverride.slim());
+            } else {
+                renderState.addGeckolibData(PartnerSkinLayer.SKIN, carrier.getSkin().body().texturePath());
+                renderState.addGeckolibData(PartnerSkinLayer.SLIM, carrier.getSkin().model() == PlayerModelType.SLIM);
+            }
+            // the carrier's own head would block the view
+            if (carrier == client.player && client.options.getCameraType().isFirstPerson()) renderState.addGeckolibData(PartnerSkinLayer.FIRST_PERSON, true);
         }
     }
 
@@ -112,6 +135,11 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
         }
         KoboldLook.Data look = renderPassInfo.renderState().getGeckolibData(LOOK);
         if (look != null) KoboldLook.adjust(look, renderPassInfo.model().boneLookup().get().keySet(), snapshots);
+        java.util.Set<String> goblinHidden = renderPassInfo.renderState().getGeckolibData(LOOK_HIDDEN);
+        if (goblinHidden != null) {
+            for (String bone : goblinHidden) snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));
+            if (!Boolean.TRUE.equals(renderPassInfo.renderState().getGeckolibData(PREGNANT))) snapshots.ifPresent("preggy", snapshot -> snapshot.skipRender(true).skipChildrenRender(true));
+        }
         // Galath's futa bones: drawn unless this client turned /futa off.
         if (this.catalogType == GirlType.GALATH && !Config.FUTA.get()) {
             for (String bone : FUTA_BONES) snapshots.ifPresent(bone, snapshot -> snapshot.skipRender(true).skipChildrenRender(true));

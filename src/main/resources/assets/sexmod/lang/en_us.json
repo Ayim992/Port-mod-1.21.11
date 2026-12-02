@@ -309,5 +309,20 @@
  "kobold.dialogue.fallTree": "Ima fall this tree owo",
  "kobold.dialogue.mine": "Ima go mine uwu",
  "kobold.dialogue.somewhereElse": "Lets go somewhere else",
- "msg.sexmod.egg_laid": "%s laid an egg for you."
+ "msg.sexmod.egg_laid": "%s laid an egg for you.",
+ "msg.sexmod.goblin.closer": "get a bit closer...",
+ "msg.sexmod.goblin.carrying": "you are already carrying a Goblin",
+ "msg.sexmod.goblin.stolen": "<%1$s> I got your %2$s hehe~",
+ "msg.sexmod.goblin.pregnant": "The Queen is still pregnant - so no breeding for you uwu",
+ "goblin.dialogue.thanks": "Thanks to you, my clan is soon going to get a few new members! In return I will bear of one of my guards to serve as your personal Onahole. Choose wisely~",
+ "goblin.dialogue.farewell": "Farewell my knight. You are welcome once I am breedable again.",
+ "action.sexmod.use_her": "use her",
+ "action.sexmod.take_stuff": "take ur stuff back",
+ "action.sexmod.paizuri": "paizuri",
+ "action.sexmod.nelson": "anal",
+ "action.sexmod.breeding": "breeding",
+ "msg.sexmod.lair.nether": "goblin lairs don't exist in the Nether",
+ "msg.sexmod.lair.end": "goblin lairs don't exist in the End",
+ "msg.sexmod.lair.none": "No nearby goblin lair found uwu",
+ "msg.sexmod.lair.found": "goblin lair found at %1$s %2$s %3$s"
 }

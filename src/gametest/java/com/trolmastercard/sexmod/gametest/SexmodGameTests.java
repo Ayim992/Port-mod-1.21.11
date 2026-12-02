@@ -94,6 +94,7 @@ public final class SexmodGameTests {
         TESTS.put("tribe_egg_claim_and_beds_gate", SexmodGameTests::tribeClaim);
         TESTS.put("tribe_fells_a_tree_and_stores_the_loot", SexmodGameTests::tribeFells);
         TESTS.put("tribe_rests_at_night_and_leader_fights", SexmodGameTests::tribeRestAndFight);
+        GoblinGameTests.add(TESTS);
     }
 
     private SexmodGameTests() {}

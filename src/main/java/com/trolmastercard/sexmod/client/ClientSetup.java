@@ -46,6 +46,10 @@ public final class ClientSetup {
             event.registerEntityRenderer(Main.KOBOLD_EGG_ENTITY.get(), KoboldEggRenderer::new);
             com.trolmastercard.sexmod.kobold.StaffPayloads.openScreen = StaffScreens::open;
             GirlEntity.openMenu = girl -> Minecraft.getInstance().setScreen(new ActionScreen(girl));
+            GirlEntity.firstPersonCarrier = girl -> {
+                Minecraft client = Minecraft.getInstance();
+                return client.player != null && client.player.getUUID().equals(girl.carrierId()) && client.options.getCameraType().isFirstPerson();
+            };
             GirlEntity.openWardrobe = girl -> Minecraft.getInstance().setScreen(new WardrobeScreen(girl));
             com.trolmastercard.sexmod.form.PlayerForms.openPicker = form -> Minecraft.getInstance().setScreen(new GirlPickerScreen(form));
             GirlEntity.playCue = (girl, cue) -> {
@@ -98,10 +102,16 @@ public final class ClientSetup {
             event.setCanceled(true);
         }
 
+        /** The scene camera is the partner rig's eye, so the block the player's body is parked in must not darken the screen. */
+        @SubscribeEvent
+        public static void noWallOverlay(net.neoforged.neoforge.client.event.RenderBlockScreenEffectEvent event) {
+            if (SceneState.localPlayerInScene()) event.setCanceled(true);
+        }
+
         /** During a scene the player is only a camera, so no first-person hand or held item. */
         @SubscribeEvent
         public static void hideHand(RenderHandEvent event) {
-            if (SceneState.localPlayerInScene()) event.setCanceled(true);
+            if (SceneState.localPlayerInScene() || SceneState.goblinInHands(Minecraft.getInstance().player)) event.setCanceled(true);
         }
 
         @SubscribeEvent
@@ -125,7 +135,18 @@ public final class ClientSetup {
                 SceneCamera.aim();
             }
             while (ADVANCE.consumeClick()) {
-                if (inScene) ClientPacketDistributor.sendToServer(AdvancePayload.INSTANCE);
+                if (inScene) {
+                    ClientPacketDistributor.sendToServer(AdvancePayload.INSTANCE);
+                } else if (client.screen == null && client.player != null && client.level != null) {
+                    // a goblin on the shoulder: the pad
+                    for (net.minecraft.world.entity.Entity entity : client.level.entitiesForRendering()) {
+                        if (entity instanceof GirlEntity girl && girl.girlType() == GirlType.GOBLIN && client.player.getUUID().equals(girl.carrierId())
+                                && girl.actionClip().equals("shoulder_idle")) {
+                            client.setScreen(new GoblinPadScreen(girl, ADVANCE));
+                            break;
+                        }
+                    }
+                }
             }
             while (WARDROBE.consumeClick()) {
                 if (client.player == null || client.level == null || client.screen != null) continue;

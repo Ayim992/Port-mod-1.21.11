@@ -163,6 +163,10 @@ public final class ClientTestDriver {
             buildPreviewSteps();
             return;
         }
+        if ("goblin".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildGoblinSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -509,6 +513,179 @@ public final class ClientTestDriver {
         STEPS.add(new Step(5, "quit", mc -> mc.stop()));
     }
 
+
+    // --- goblin ------------------------------------------------------------------------------------------
+
+    private static void onServer(Minecraft mc, Consumer<net.minecraft.server.level.ServerLevel> task) {
+        var server = mc.getSingleplayerServer();
+        server.execute(() -> {
+            try {
+                task.accept(server.overworld());
+            } catch (Throwable t) {
+                System.out.println("[clienttest] server task failed: " + t);
+                t.printStackTrace(System.out);
+            }
+        });
+    }
+
+    private static net.minecraft.server.level.ServerPlayer sPlayer(Minecraft mc) {
+        return mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
+    }
+
+    /** The n-th goblin (by entity id) of the server world. */
+    private static GirlEntity sGoblin(net.minecraft.server.level.ServerLevel level, int n) {
+        java.util.List<GirlEntity> all = new java.util.ArrayList<>();
+        for (var entity : level.getAllEntities()) {
+            if (entity instanceof GirlEntity girl && girl.girlType() == GirlType.GOBLIN && !girl.isRemoved() && girl.isAlive()) all.add(girl);
+        }
+        all.sort(Comparator.comparingInt(GirlEntity::getId));
+        return n < all.size() ? all.get(n) : null;
+    }
+
+    private static void goblinMode(Minecraft mc, int n, com.trolmastercard.sexmod.goblin.GoblinBrain.Mode mode) {
+        onServer(mc, level -> {
+            GirlEntity goblin = sGoblin(level, n);
+            var player = sPlayer(mc);
+            if (goblin == null || player == null) return;
+            goblin.setCarrier(player.getUUID());
+            goblin.setTamed(true);
+            goblin.goblinBrain().setMode(mode);
+        });
+    }
+
+    /** The goblin the local player holds (shoulder, caught) or, failing that, the nearest one. */
+    private static void actHeld(Minecraft mc, String action) {
+        GirlEntity held = null;
+        for (var entity : mc.level.entitiesForRendering()) {
+            if (entity instanceof GirlEntity girl && girl.girlType() == GirlType.GOBLIN && mc.player.getUUID().equals(girl.carrierId())) held = girl;
+        }
+        if (held == null) held = find(mc, GirlType.GOBLIN);
+        System.out.println("[clienttest] action " + action + " on goblin " + (held == null ? "NONE" : held.getId() + " clip=" + held.actionClip()));
+        if (held != null) ClientPacketDistributor.sendToServer(new ActionPayload(held.getId(), action));
+    }
+
+    private static void advance(Minecraft mc) {
+        ClientPacketDistributor.sendToServer(com.trolmastercard.sexmod.AdvancePayload.INSTANCE);
+    }
+
+    private static void buildGoblinSteps() {
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "gamerule send_command_feedback false");
+            command(mc, "time set noon");
+            command(mc, "weather clear");
+            command(mc, "tp @s 0 -60 0 180 0");
+        }));
+        // a row of five goblins with their own looks
+        for (int i = 0; i < 5; i++) {
+            final int x = i * 2 - 4;
+            STEPS.add(new Step(2, "summon goblin " + i, mc -> command(mc, "summon sexmod:goblin " + x + " -60 -4 {NoAI:1b,Rotation:[0f,0f]}")));
+        }
+        STEPS.add(new Step(5, "look from the front", mc -> command(mc, "tp @s 0 -60 -1 180 6")));
+        STEPS.add(new Step(40, "shot looks", mc -> shot(mc, "g0_looks")));
+        STEPS.add(new Step(5, "pick the middle one up", mc -> onServer(mc, level -> {
+            GirlEntity goblin = sGoblin(level, 2);
+            if (goblin != null) {
+                goblin.setPos(sPlayer(mc).position().add(0, 0, -1.0));
+                goblin.goblinBrain().interact(sPlayer(mc));
+            }
+        })));
+        STEPS.add(new Step(12, "pick up, first person", mc -> shot(mc, "g1_pickup_fp")));
+        STEPS.add(new Step(2, "third person back", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK)));
+        STEPS.add(new Step(5, "pick up, third person", mc -> shot(mc, "g2_pickup_tp")));
+        STEPS.add(new Step(45, "shoulder, third person", mc -> shot(mc, "g3_shoulder_tp")));
+        STEPS.add(new Step(2, "first person", mc -> mc.options.setCameraType(CameraType.FIRST_PERSON)));
+        STEPS.add(new Step(5, "shoulder, first person", mc -> shot(mc, "g4_shoulder_fp")));
+        STEPS.add(new Step(2, "third person front for the throw", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT)));
+        STEPS.add(new Step(2, "throw", mc -> actHeld(mc, "throw")));
+        STEPS.add(new Step(7, "throw, third person front", mc -> shot(mc, "g5_throw")));
+        STEPS.add(new Step(90, "landed", mc -> shot(mc, "g6_landed")));
+        STEPS.add(new Step(2, "third person back", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK)));
+        STEPS.add(new Step(2, "catch the thrown goblin", mc -> {
+            onServer(mc, level -> {
+                GirlEntity goblin = sGoblin(level, 2);
+                if (goblin == null) return;
+                goblin.setPos(sPlayer(mc).position().add(0, 0, -0.5));
+                goblin.setCarrier(sPlayer(mc).getUUID());
+                goblin.goblinBrain().setMode(com.trolmastercard.sexmod.goblin.GoblinBrain.Mode.CATCH);
+            });
+        }));
+        STEPS.add(new Step(40, "catch, third person", mc -> shot(mc, "g7_catch")));
+        STEPS.add(new Step(2, "the menu", mc -> {
+            GirlEntity goblin = find(mc, GirlType.GOBLIN);
+            onServer(mc, level -> sGoblin(level, 2).goblinBrain().setMode(com.trolmastercard.sexmod.goblin.GoblinBrain.Mode.CATCH_BJ_IDLE));
+        }));
+        STEPS.add(new Step(10, "open the menu", mc -> {
+            for (var entity : mc.level.entitiesForRendering()) {
+                if (entity instanceof GirlEntity girl && girl.girlType() == GirlType.GOBLIN && girl.actionClip().contains("Bj_idle")) {
+                    mc.setScreen(new ActionScreen(girl));
+                    break;
+                }
+            }
+        }));
+        STEPS.add(new Step(10, "shot menu", mc -> shot(mc, "g8_menu")));
+        STEPS.add(new Step(2, "close", mc -> mc.setScreen(null)));
+        STEPS.add(new Step(2, "use her", mc -> actHeld(mc, "use_her")));
+        STEPS.add(new Step(125, "paizuri idle, third person", mc -> shot(mc, "g9_paizuri_idle")));
+        STEPS.add(new Step(2, "next stage", mc -> advance(mc)));
+        STEPS.add(new Step(30, "paizuri slow", mc -> shot(mc, "g10_paizuri_slow")));
+        STEPS.add(new Step(2, "next stage", mc -> advance(mc)));
+        STEPS.add(new Step(20, "paizuri fast", mc -> shot(mc, "g11_paizuri_fast")));
+        STEPS.add(new Step(2, "next stage", mc -> advance(mc)));
+        STEPS.add(new Step(20, "paizuri cum", mc -> shot(mc, "g12_paizuri_cum")));
+        STEPS.add(new Step(60, "wait for the end", mc -> {}));
+        STEPS.add(new Step(2, "a nelson", mc -> {
+            command(mc, "kill @e[type=sexmod:goblin]");
+            command(mc, "tp @s 0 -60 0 180 0");
+        }));
+        STEPS.add(new Step(10, "summon", mc -> command(mc, "summon sexmod:goblin 0 -60 -1 {Rotation:[0f,0f]}")));
+        STEPS.add(new Step(55, "pick up", mc -> onServer(mc, level -> sGoblin(level, 0).goblinBrain().interact(sPlayer(mc)))));
+        STEPS.add(new Step(5, "nelson", mc -> actHeld(mc, "nelson")));
+        STEPS.add(new Step(60, "nelson intro", mc -> shot(mc, "g13_nelson_intro")));
+        STEPS.add(new Step(2, "next stage", mc -> advance(mc)));
+        STEPS.add(new Step(30, "nelson slow", mc -> shot(mc, "g14_nelson_slow")));
+        // the lair: rock all around, one opening in the north wall, the queen on her throne
+        STEPS.add(new Step(2, "leave the nelson", mc -> {
+            command(mc, "kill @e[type=sexmod:goblin]");
+            command(mc, "gamemode spectator");
+        }));
+        STEPS.add(new Step(30, "build the lair", mc -> onServer(mc, level -> {
+            net.minecraft.core.BlockPos origin = new net.minecraft.core.BlockPos(-5, -58, 14);
+            for (int x = -1; x <= 12; x++) {
+                for (int y = -2; y <= 7; y++) {
+                    for (int z = -1; z <= 12; z++) level.setBlock(origin.offset(x, y, z), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 2);
+                }
+            }
+            level.setBlock(origin.offset(5, 0, 0), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+            level.setBlock(origin.offset(5, 1, 0), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+            for (int z = -3; z < 0; z++) {
+                level.setBlock(origin.offset(5, 0, z), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+                level.setBlock(origin.offset(5, 1, z), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+            }
+            var queen = com.trolmastercard.sexmod.goblin.GoblinLair.tryPlaceAt(level, origin, level.getRandom());
+            System.out.println("[clienttest] lair queen=" + (queen == null ? "NONE" : queen.position()));
+        })));
+        STEPS.add(new Step(5, "inside the lair", mc -> command(mc, "tp @s 0.5 -56.5 15.5 0 25")));
+        STEPS.add(new Step(30, "shot lair", mc -> shot(mc, "g15_lair")));
+        STEPS.add(new Step(5, "a look from the throne", mc -> command(mc, "tp @s 0.5 -56 21 180 10")));
+        STEPS.add(new Step(30, "shot queen", mc -> shot(mc, "g16_queen")));
+        STEPS.add(new Step(5, "walk in", mc -> {
+            command(mc, "gamemode survival");
+            command(mc, "tp @s 0.5 -58 16.5 0 0");
+        }));
+        STEPS.add(new Step(10, "jump", mc -> shot(mc, "g17_jump")));
+        STEPS.add(new Step(60, "intro", mc -> shot(mc, "g18_intro")));
+        STEPS.add(new Step(200, "intro later", mc -> shot(mc, "g19_intro_late")));
+        STEPS.add(new Step(40, "slow", mc -> shot(mc, "g20_slow")));
+        STEPS.add(new Step(2, "overview", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK)));
+        STEPS.add(new Step(10, "overview shot", mc -> shot(mc, "g20b_overview")));
+        STEPS.add(new Step(2, "first person again", mc -> mc.options.setCameraType(CameraType.FIRST_PERSON)));
+        STEPS.add(new Step(2, "next stage", mc -> advance(mc)));
+        STEPS.add(new Step(25, "fast", mc -> shot(mc, "g21_fast")));
+        STEPS.add(new Step(2, "next stage", mc -> advance(mc)));
+        STEPS.add(new Step(30, "cum", mc -> shot(mc, "g22_cum")));
+        STEPS.add(new Step(150, "tableau", mc -> shot(mc, "g23_tableau")));
+        STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
 
     /** Every character in a row at in-game scale, from the front and from the side. */
     private static void buildPreviewSteps() {

@@ -25,7 +25,14 @@ public class ActionScreen extends Screen {
         super(Component.translatable("gui.sexmod.title", girl.getDisplayName()));
         this.girl = girl;
         boolean realGalath = girl.isGalath() && !girl.isPlayerForm();
+        if (girl.girlType() == com.trolmastercard.sexmod.GirlType.GOBLIN && !girl.isPlayerForm()) {
+            // the caught thief offers her two choices
+            this.options.add(new Option(GirlActions.USE_HER, Component.translatable("action.sexmod.use_her")));
+            this.options.add(new Option(GirlActions.TAKE_STUFF, Component.translatable("action.sexmod.take_stuff")));
+            return;
+        }
         for (GirlActions.Action action : GirlActions.forType(girl.girlType())) {
+            if (GirlActions.HIDDEN.contains(action.id())) continue;
             // Galath: the ground scenes only when she is standing; in the air only the ride.
             if (realGalath && !girl.galathBrain().grounded() && !GirlActions.RIDE.equals(action.id())) continue;
             if (!realGalath && GirlActions.RIDE.equals(action.id())) continue; // only a real Galath carries her master

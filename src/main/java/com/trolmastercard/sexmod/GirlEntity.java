@@ -76,6 +76,9 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     /** The tribe a kobold belongs to (a UUID, empty for none) and whether she leads it. */
     private static final EntityDataAccessor<String> TRIBE = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> LEADER = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
+    /** The player carrying or catching a goblin (a goblin's "owner" while she is held), and whether the queen is pregnant. */
+    private static final EntityDataAccessor<String> CARRIER = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Boolean> GOBLIN_PREGNANT = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> PLAYER_FORM = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> SUMMON_FIRST = SynchedEntityData.defineId(GirlEntity.class, EntityDataSerializers.BOOLEAN);
     private static final double MAX_ACTION_DISTANCE_SQ = 8.0 * 8.0;
@@ -84,12 +87,15 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     public static Consumer<GirlEntity> openMenu = girl -> {};
     /** Set by the client entrypoint; opens the wardrobe (girl wand). */
     public static Consumer<GirlEntity> openWardrobe = girl -> {};
+    /** Set by the client entrypoint; whether the local player is looking out of this (held) goblin's owner in first person (the "1person" clips). */
+    public static java.util.function.Predicate<GirlEntity> firstPersonCarrier = girl -> false;
     /** Set by the client entrypoint; plays a sound keyframe from the original animation files. */
     public static BiConsumer<GirlEntity, String> playCue = (girl, cue) -> {};
 
     private final GirlType girlType;
     private final com.trolmastercard.sexmod.galath.@Nullable GalathBrain galathBrain;
     private final com.trolmastercard.sexmod.kobold.@Nullable KoboldBrain koboldBrain;
+    private final com.trolmastercard.sexmod.goblin.@Nullable GoblinBrain goblinBrain;
     private final GirlInventory inventory = new GirlInventory(this);
     private final SimpleContainer storage = new SimpleContainer(27);
     private @Nullable BlockPos home;
@@ -137,6 +143,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.girlType = girlType;
         this.galathBrain = girlType == GirlType.GALATH ? new com.trolmastercard.sexmod.galath.GalathBrain(this) : null;
         this.koboldBrain = girlType == GirlType.KOBOLD ? new com.trolmastercard.sexmod.kobold.KoboldBrain(this) : null;
+        this.goblinBrain = girlType == GirlType.GOBLIN ? new com.trolmastercard.sexmod.goblin.GoblinBrain(this) : null;
         if (girlType.companion) {
             this.inventory.setItem(GirlInventory.WEAPON, new ItemStack(Items.IRON_SWORD));
             this.inventory.setItem(GirlInventory.BOW, new ItemStack(Items.BOW));
@@ -179,6 +186,39 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     public com.trolmastercard.sexmod.kobold.KoboldBrain koboldBrain() {
         if (this.koboldBrain == null) throw new IllegalStateException(this.girlType + " has no kobold brain");
         return this.koboldBrain;
+    }
+
+    public com.trolmastercard.sexmod.goblin.GoblinBrain goblinBrain() {
+        if (this.goblinBrain == null) throw new IllegalStateException(this.girlType + " has no goblin brain");
+        return this.goblinBrain;
+    }
+
+    /** The player carrying or holding this goblin, if any. */
+    public @Nullable UUID carrierId() {
+        String raw = this.entityData.get(CARRIER);
+        if (raw.isEmpty()) return null;
+        try {
+            return UUID.fromString(raw);
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+
+    public void setCarrier(@Nullable UUID carrier) {
+        this.entityData.set(CARRIER, carrier == null ? "" : carrier.toString());
+    }
+
+    public @Nullable Player carrierPlayer() {
+        UUID id = this.carrierId();
+        return id == null ? null : this.level().getPlayerByUUID(id);
+    }
+
+    public boolean goblinPregnant() {
+        return this.entityData.get(GOBLIN_PREGNANT);
+    }
+
+    public void setGoblinPregnant(boolean pregnant) {
+        this.entityData.set(GOBLIN_PREGNANT, pregnant);
     }
 
     public boolean isGalath() {
@@ -231,6 +271,8 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         builder.define(DOWNED, false);
         builder.define(SUMMON_FIRST, false);
         builder.define(PLAYER_FORM, false);
+        builder.define(CARRIER, "");
+        builder.define(GOBLIN_PREGNANT, false);
         builder.define(ACTION_CLIP, "");
         builder.define(ACTION_SEQ, 0);
         builder.define(PARALYZED, false);
@@ -259,6 +301,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     private void setAnimation(String clip) {
         if (this.girlType == GirlType.KOBOLD && "mating_press_cum".equals(clip)) this.eggTicks = 132;
+        if (this.goblinBrain != null && !clip.isEmpty()) this.goblinBrain.queen().onClip(clip);
         this.entityData.set(ANIMATION, clip);
         this.entityData.set(ANIMATION_SEQ, this.getAnimationSeq() + 1);
         this.stageTicks = 0;
@@ -531,10 +574,32 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (this.goblinBrain != null && hand == InteractionHand.MAIN_HAND) return this.interactGoblin(player);
         if (hand != InteractionHand.MAIN_HAND || player.isShiftKeyDown()) return super.mobInteract(player, hand);
         if (this.isGalath() && !this.isPlayerForm()) return this.interactGalath(player);
         if (this.level().isClientSide() && !this.inScene()) openMenu.accept(this);
         return InteractionResult.SUCCESS;
+    }
+
+    /**
+     * Goblin: a click picks her up (or catches the thief); a transformed player's goblin is carried with sneak+click
+     * and offers her scenes on a plain click.
+     */
+    private InteractionResult interactGoblin(Player player) {
+        if (this.isPlayerForm()) {
+            if (!player.isShiftKeyDown()) {
+                if (this.level().isClientSide() && !this.inScene() && !this.goblinBrain.carried()) openMenu.accept(this);
+                return InteractionResult.SUCCESS;
+            }
+            if (this.level().isClientSide()) return InteractionResult.SUCCESS;
+            if (player.getUUID().equals(this.getOwnerId()) || PlayerForms.isTransformed(player) || !(player instanceof ServerPlayer carrier)) return InteractionResult.PASS;
+            return this.goblinBrain.interact(carrier);
+        }
+        if (this.level().isClientSide()) {
+            // an unclaimed goblin with nothing to ask has no menu: the click itself is the action
+            return InteractionResult.SUCCESS;
+        }
+        return player instanceof ServerPlayer serverPlayer ? this.goblinBrain.interact(serverPlayer) : InteractionResult.PASS;
     }
 
     /**
@@ -558,6 +623,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             player.displayClientMessage(Component.translatable("msg.sexmod.too_far"), true);
             return;
         }
+        if (this.goblinBrain != null && this.goblinBrain.handleAction(player, actionId)) return;
         if (this.inScene() || this.pendingBed != null) {
             this.sayEvent(GirlDialogue.Event.BUSY);
             player.displayClientMessage(Component.translatable("msg.sexmod.busy", this.getDisplayName()), true);
@@ -638,10 +704,21 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.performAction(player, "mating");
     }
 
+    /** A scene started by the character herself (the goblin queen's breeding): no menu, payment or bed. */
+    public void beginGoblinScene(ServerPlayer player, String actionId) {
+        GirlActions.Action action = GirlActions.find(this.girlType, actionId);
+        if (action != null && !this.inScene() && !player.isPassenger() && !this.isVehicle()) this.startScene(player, action);
+    }
+
+    public void setSceneYaw(float yaw) {
+        this.sceneYaw = yaw;
+    }
+
     /** Begins the chosen scene (after payment and, for bedded scenes, after the walk to the bed). */
     private void startScene(ServerPlayer player, GirlActions.Action action) {
         AnimationIndex index = AnimationIndex.get(this.girlType);
         if (this.galathBrain != null) this.galathBrain.land();
+        if (this.goblinBrain != null) this.goblinBrain.beforeScene(player, action);
         this.scene = action;
         this.scenePartner = player.getUUID();
         this.lockRotation();
@@ -864,6 +941,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         if ((this.girlType == GirlType.KOBOLD || this.girlType == GirlType.GOBLIN) && this.dna().isEmpty()) this.randomizeLook();
         if (this.galathBrain != null) this.galathBrain.tick();
         if (this.koboldBrain != null && this.level() instanceof ServerLevel serverLevel) this.koboldBrain.tick(serverLevel);
+        if (this.goblinBrain != null && !this.isRemoved() && this.level() instanceof ServerLevel serverLevel) this.goblinBrain.tick(serverLevel);
         if (this.eggTicks > 0 && --this.eggTicks == 0) this.layEgg();
         if (this.actionClipTicks > 0 && --this.actionClipTicks == 0 && this.galathBrain == null) this.setActionClip("");
         if (this.scene == null) {
@@ -887,8 +965,16 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         AnimationIndex.Clip clip = AnimationIndex.get(this.girlType).clip(this.getAnimation());
         if (clip == null) {
             this.endScene();
-        } else if (!clip.loops() && this.stageTicks >= Math.max(1, Math.round(clip.seconds() * 20.0F))) {
-            this.nextStage();
+            return;
+        }
+        int clipTicks = Math.max(1, Math.round(clip.seconds() * 20.0F));
+        Integer cap = AnimationIndex.cap(this.girlType, this.getAnimation());
+        if (!clip.loops()) {
+            if (this.stageTicks >= (cap == null ? clipTicks : Math.min(clipTicks, cap))) this.nextStage();
+        } else if (this.stageTicks % clipTicks == 0) {
+            // a loop starts over: some clips swap to their other pose now and then (the original's random toggles)
+            String variant = GirlActions.variantOf(this.girlType, this.getAnimation(), this.random);
+            if (variant != null) this.setAnimation(variant);
         }
     }
 
@@ -966,6 +1052,10 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     /** A fresh kobold or goblin gets its own colours, genes and size (a name tag renames her). */
     public void randomizeLook() {
         RandomSource r = this.random;
+        if (this.girlType == GirlType.GOBLIN) {
+            this.setDna(com.trolmastercard.sexmod.goblin.GoblinLook.randomDna(r));
+            return;
+        }
         this.setBodyColor(com.trolmastercard.sexmod.kobold.KoboldColor.random(r).name());
         this.setEyeColor(com.trolmastercard.sexmod.kobold.KoboldColor.random(r).name());
         this.setDna(r.nextInt(8) + "-" + r.nextInt(3) + "-" + r.nextInt(7) + "-" + r.nextInt(5) + "-" + r.nextInt(3) + "-" + r.nextInt(3) + "-" + r.nextInt(4) + "-" + r.nextInt(2));
@@ -1114,6 +1204,10 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.stage = 0;
         this.ejectPassengers();
         this.setAnimation("");
+        if (this.goblinBrain != null) {
+            Player partner = this.scenePartner == null ? null : this.level().getPlayerByUUID(this.scenePartner);
+            this.goblinBrain.onSceneEnded(ended, partner instanceof ServerPlayer serverPartner ? serverPartner : null);
+        }
         if (this.girlType == GirlType.ALLIE) this.allieSceneEnded(ended);
         if (this.girlType == GirlType.BEE && ended != null && ended.partner()) this.afterglow = 1;
         if (this.girlType == GirlType.SLIME && ended != null && ended.partner() && this.isPregnant()) {
@@ -1132,7 +1226,8 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     @Override
     protected boolean isImmobile() {
-        return super.isImmobile() || this.inScene() || this.isDowned() || (this.galathBrain != null && this.galathBrain.immobile());
+        return super.isImmobile() || this.inScene() || this.isDowned() || (this.galathBrain != null && this.galathBrain.immobile())
+                || (this.goblinBrain != null && this.goblinBrain.immobile());
     }
 
     // --- riding: the partner is hidden and drawn through the character's own player rig ---------
@@ -1159,10 +1254,19 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         }
         double yaw = Math.toRadians(this.getYRot());
         double eyeY = this.getY() + this.getBbHeight() * 0.6;
-        moveFunction.accept(passenger,
-                this.getX() + Math.cos(yaw) * VIEW_DISTANCE,
-                eyeY - passenger.getEyeHeight(),
-                this.getZ() + Math.sin(yaw) * VIEW_DISTANCE);
+        double y = eyeY - passenger.getEyeHeight();
+        // beside her, or on the other side, or in front or behind when a wall is in the way (a player inside a block sees black)
+        double[][] spots = {{Math.cos(yaw), Math.sin(yaw)}, {-Math.cos(yaw), -Math.sin(yaw)}, {-Math.sin(yaw), Math.cos(yaw)}, {Math.sin(yaw), -Math.cos(yaw)}};
+        for (double[] spot : spots) {
+            double x = this.getX() + spot[0] * VIEW_DISTANCE;
+            double z = this.getZ() + spot[1] * VIEW_DISTANCE;
+            if (!this.level().getBlockState(BlockPos.containing(x, y, z)).blocksMotion()
+                    && !this.level().getBlockState(BlockPos.containing(x, y + passenger.getEyeHeight(), z)).blocksMotion()) {
+                moveFunction.accept(passenger, x, y, z);
+                return;
+            }
+        }
+        moveFunction.accept(passenger, this.getX(), this.getY() + this.getBbHeight() + 0.5, this.getZ());
     }
 
     @Override
@@ -1175,13 +1279,20 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
 
     @Override
     public boolean isPushable() {
-        return !this.inScene() && !this.isPlayerForm() && super.isPushable();
+        return !this.inScene() && !this.isPlayerForm() && (this.goblinBrain == null || !this.goblinBrain.immobile()) && super.isPushable();
+    }
+
+    /** A goblin on someone's shoulder or in a scene cannot be clicked. */
+    @Override
+    public boolean isPickable() {
+        return (this.goblinBrain == null || this.goblinBrain.pickable()) && super.isPickable();
     }
 
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
         if (this.isGalath() && !this.isPlayerForm()) return this.hurtGalath(level, source, amount);
         if (this.girlType == GirlType.KOBOLD && !this.isPlayerForm()) return this.hurtKobold(level, source, amount);
+        if (this.girlType == GirlType.GOBLIN && !this.isPlayerForm()) return this.hurtGoblin(level, source, amount);
         // The original characters enter their own states instead of dying to player hits.
         if (source.getEntity() instanceof Player) return false;
         if (this.girlType.companion && this.hasOwner() && !this.isDowned() && amount >= this.getHealth()) {
@@ -1223,6 +1334,15 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         return super.hurtServer(level, source, amount);
     }
 
+    /** A goblin that someone holds takes no damage but the void's; otherwise she can be hurt and killed like any mob. */
+    private boolean hurtGoblin(ServerLevel level, DamageSource source, float amount) {
+        if (source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) return super.hurtServer(level, source, amount);
+        if (this.carrierId() != null || this.goblinBrain.mode() == com.trolmastercard.sexmod.goblin.GoblinBrain.Mode.SCENE
+                || this.goblinBrain.mode() == com.trolmastercard.sexmod.goblin.GoblinBrain.Mode.GUARD_SCENE) return false;
+        if (source.is(net.minecraft.world.damagesource.DamageTypes.IN_WALL) && this.goblinBrain.mode() == com.trolmastercard.sexmod.goblin.GoblinBrain.Mode.SIT) return false;
+        return super.hurtServer(level, source, amount);
+    }
+
     /** Kobolds are hurt by anybody but their master; a hit calls the tribe to arms. IN_WALL damage lifts her out instead. */
     private boolean hurtKobold(ServerLevel level, DamageSource source, float amount) {
         if (source.is(net.minecraft.world.damagesource.DamageTypes.IN_WALL)) {
@@ -1249,6 +1369,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     public void die(DamageSource source) {
         super.die(source);
         if (this.girlType == GirlType.KOBOLD && this.level() instanceof ServerLevel level) com.trolmastercard.sexmod.kobold.TribeManager.onMemberDeath(level, this);
+        if (this.goblinBrain != null && this.level() instanceof ServerLevel level) this.goblinBrain.onDeath(level);
     }
 
     @Override
@@ -1351,6 +1472,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             output.putFloat("BodySize", this.bodySize());
         }
         output.storeNullable("Tribe", UUIDUtil.CODEC, this.tribeId());
+        if (this.goblinBrain != null) this.goblinBrain.save(output);
         if (this.isTribeLeader()) output.putBoolean("Leader", true);
         net.minecraft.world.ContainerHelper.saveAllItems(output, this.inventory.getItems());
         if (this.girlType.storage || this.girlType == GirlType.KOBOLD) net.minecraft.world.ContainerHelper.saveAllItems(output.child("Storage"), this.storage.getItems());
@@ -1374,6 +1496,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.setBodySize(input.getFloatOr("BodySize", 0.25F));
         this.setTribe(input.read("Tribe", UUIDUtil.CODEC).orElse(null));
         this.setTribeLeader(input.getBooleanOr("Leader", false));
+        if (this.goblinBrain != null) this.goblinBrain.load(input);
         if (this.galathBrain != null && input.getBooleanOr("Paralyzed", false) && !this.hasOwner()) {
             this.setParalyzed(true);
             this.galathBrain.restoreParalysis();
@@ -1399,6 +1522,24 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         if (this.isDowned() && index.has("downed")) return "downed";
         if (this.girlType == GirlType.ELLIE && this.isBedBlocked() && index.has("crouchwalk")) return moving ? "crouchwalk" : "crouchidle";
         if (moving) return this.isSprinting() && index.has("run") ? "run" : index.has("walk") ? "walk" : "idle";
+        return index.has("idle") ? "idle" : "null";
+    }
+
+    /**
+     * A goblin's clip outside a scene: the clip her state forces ("%" is 1 for the carrier looking out of first person, else 3),
+     * the running clip in the air, the walk, or the idle.
+     */
+    private String goblinClip(boolean moving, AnimationIndex index) {
+        String forced = this.actionClip();
+        if (!forced.isEmpty()) {
+            if (forced.equals("running") && !this.onGround() && index.has("fly")) return "fly";
+            // The "1person" clips hide the rig and show only the arms, for a camera the original drew by hand; the "3person" clips with the
+            // carrier's head left out give the same view, so every client plays those.
+            String resolved = forced.replace("%", "3");
+            if (index.has(resolved)) return resolved;
+        }
+        if (moving && !this.onGround() && index.has("fly")) return "fly";
+        if (moving && index.has("walk")) return "walk";
         return index.has("idle") ? "idle" : "null";
     }
 
@@ -1434,6 +1575,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
                 } else if (this.girlType == GirlType.GALATH) {
                     clipName = this.galathClip(test.isMoving(), index);
                     if (clipName.equals(this.actionClip()) && this.observedActionSeq != this.actionSeq()) {
+                        this.observedActionSeq = this.actionSeq();
+                        test.controller().reset();
+                    }
+                } else if (this.girlType == GirlType.GOBLIN) {
+                    clipName = this.goblinClip(test.isMoving(), index);
+                    if (!this.actionClip().isEmpty() && this.observedActionSeq != this.actionSeq()) {
                         this.observedActionSeq = this.actionSeq();
                         test.controller().reset();
                     }

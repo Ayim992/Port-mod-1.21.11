@@ -93,6 +93,34 @@ public final class GirlActions {
         add(GirlType.KOBOLD, new Action("mating", null, 0, true, false, List.of("mating_press_start", "mating_press_soft", "mating_press_hard", "mating_press_cum"),
                 GirlBeds.Rule.NONE, new Extras(null, 0, true, null)));
 
+
+        // Goblin: the paizuri (from the shoulder pad or the caught thief's menu), the nelson, and the queen's breeding (never offered in a menu).
+        add(GirlType.GOBLIN, scene("paizuri", null, 0, false, "paizuri_start", "paizuri_idle", "paizuri_slow", "paizuri_fast", "paizuri_cum"));
+        add(GirlType.GOBLIN, scene("nelson", null, 0, false, "nelson_intro", "nelson_slow", "nelson_fasts", "nelson_cum"));
+        add(GirlType.GOBLIN, scene("breeding", null, 0, false, "jump_1", "breeding_intro_1", "breeding_slow_1l", "breeding_fast_1s", "breeding_cum_1"));
+    }
+
+    /** Scenes that no menu offers. */
+    public static final java.util.Set<String> HIDDEN = java.util.Set.of("breeding");
+    /** The goblin's use-her and take-your-stuff-back choices of the caught thief. */
+    public static final String USE_HER = "use_her";
+    public static final String TAKE_STUFF = "take_stuff";
+
+    /** Clips that swap to a sister pose at the end of a loop (the original's random pose toggles). */
+    private static final List<String[]> VARIANTS = List.of(
+            new String[] {"goblin", "paizuri_slow", "paizuri_slow2"}, new String[] {"goblin", "paizuri_fast", "paizuri_fast_countinues"},
+            new String[] {"goblin", "nelson_slow", "nelson_slow2"}, new String[] {"goblin", "nelson_fasts", "nelson_fastc"},
+            new String[] {"goblin", "breeding_slow_1l", "breeding_slow_1r"}, new String[] {"goblin", "breeding_fast_1s", "breeding_fast_1c"});
+
+    /** The pose to continue with after a loop ends: half the time the sister pose, otherwise null (keep this one). */
+    public static @Nullable String variantOf(GirlType type, String clip, net.minecraft.util.RandomSource random) {
+        for (String[] group : VARIANTS) {
+            if (!group[0].equals(type.id)) continue;
+            for (int i = 1; i < group.length; i++) {
+                if (group[i].equalsIgnoreCase(clip) && random.nextBoolean()) return group[i == 1 ? 2 : 1];
+            }
+        }
+        return null;
     }
 
     private GirlActions() {}

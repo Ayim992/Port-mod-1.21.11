@@ -157,6 +157,16 @@ public final class PlayerForms {
                     player.setPos(frozen);
                 }
             }
+        } else if (proxy.girlType() == GirlType.GOBLIN && proxy.goblinBrain().carriesPlayerForm()) {
+            // a transformed goblin that someone carries or throws takes the player along (the original threw the player's own entity)
+            FROZEN.remove(player.getUUID());
+            player.setDeltaMovement(Vec3.ZERO);
+            player.fallDistance = 0.0;
+            if (player.connection != null) {
+                player.connection.teleport(proxy.getX(), proxy.getY(), proxy.getZ(), player.getYRot(), player.getXRot());
+            } else {
+                player.setPos(proxy.position());
+            }
         } else {
             FROZEN.remove(player.getUUID());
             proxy.setPos(player.getX(), player.getY(), player.getZ());

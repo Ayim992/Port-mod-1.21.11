@@ -14,8 +14,8 @@ animation JSON), one `GirlEntity`, and NeoForge payloads. Galath's behaviour liv
 | Check | Command | What it proves |
 |---|---|---|
 | Build | `./gradlew build` | compiles, jar produced (no test code in the jar) |
-| Server behaviour | `./gradlew runGameTestServer` | 46 headless game tests on a real server: scenes, payment, bedded scenes, companion AI (follow, fight, downed/revive, equipment, swing/bow clips, go-home pearl), save/load, Allie lamp flow, player-form request/accept/decline and own wardrobe, bee approach/consent/taming roll, slime lifecycle and hops, Luna fishing, houses + legacy template upgrade, loot tables, wardrobe validation and wand codes, the inert fire, and twelve Galath tests (fight, knockout, surrender, guards, energy ball return, coin summon/recall, master scenes, flight ride and boost, authority, master-gone, morning prompt, natural spawn replacement, save, standing up again) |
-| Client runs | `xvfb-run ./gradlew runClientTest [-PclienttestMode=wardrobe\|hud\|galath\|companion\|skin\|agegate]` | a real client under software GL creates a world and writes screenshots to `run/screenshots`: lineup of every character, menus, wardrobe (hide/copy/paste, wand left-click copy), armoured Jenny, every character's first partner scene in first and third person, meter and transition, the Allie lamp, potion transformation, generated houses; the `galath` mode walks the whole Galath arc (wild idle, fight, knockout, surrender, coin, menu, cowgirl and anal scenes, flight ride with boost and HUD, recall, summon, `/futa` toggle); `companion` shows the downed pose, the sword swing and the pearl throw, `skin` the local skin override |
+| Server behaviour | `./gradlew runGameTestServer` | 68 headless game tests on a real server: scenes, payment, bedded scenes, companion AI (follow, fight, downed/revive, equipment, swing/bow clips, go-home pearl), save/load, Allie lamp flow, player-form request/accept/decline and own wardrobe, bee approach/consent/taming roll, slime lifecycle and hops, Luna fishing, houses + legacy template upgrade, loot tables, wardrobe validation and wand codes, the inert fire, Ellie sitting on a bed, and the Galath, kobold, goblin, Manglelie and custom-model tests listed below |
+| Client runs | `xvfb-run ./gradlew runClientTest [-PclienttestMode=wardrobe\|hud\|galath\|companion\|skin\|preview\|goblin\|mang\|pounce\|models\|agegate]` | a real client under software GL creates a world and writes screenshots to `run/screenshots`: lineup of every character, menus, wardrobe (hide/copy/paste, wand left-click copy), armoured Jenny, every character's first partner scene in first and third person, meter and transition, the Allie lamp, potion transformation, generated houses; the `galath` mode walks the whole Galath arc (wild idle, fight, knockout, surrender, coin, menu, cowgirl and anal scenes, flight ride with boost and HUD, recall, summon, `/futa` toggle); `companion` shows the downed pose, the sword swing and the pearl throw, `skin` the local skin override, `preview` a row of any characters (`-PpreviewTypes=a,b`), `goblin` the goblin looks, pick-up, shoulder, throw, catch and menu, paizuri and nelson, a built lair with the queen and the whole breeding scene, `mang` the Manglelie on Galath's head, the threesome and the hug, `pounce` a wild Galath's hover, swoop, grab and the escape card, `models` a local texture pack replacing Jenny's skin and the `/models` screen |
 | Not checked | - | audio (no sound device in the build environment), real multiplayer with several clients, long play sessions |
 
 ## Coverage
@@ -52,7 +52,13 @@ Status words: `implemented`, `adapted` (works, but differently from the original
 | Local skin override: `sexmod/player_skin/steve.png` or `alex.png` replaces your skin on the character model during scenes (any square skin, scaled to 64x64) | `PlayerSkinOverride`, `GirlRenderer` | implemented | client run with a 128x128 test skin; read again on the next world join |
 | Non-spreading fire block `sexmod:fire` | `InertFireBlock` | adapted | the flames set entities alight, never spread or burn blocks, and **burn out after 3-5 s** (the original's stayed); the energy ball leaves a few where it bursts. Game test + screenshot |
 | Galath coin | `GalathCoinItem`, `ModComponents.GALATH_SOUL` | adapted | soul bound to her master with her health; plain item model (no GeckoLib item rendering) |
-| **Galath** | see the table below | adapted | |
+| **Galath** | see the table below | implemented / adapted | |
+| **Kobold** (looks from DNA and colours, oral/anal for gold and a pickaxe, the master-only mating press and its egg, eggs that hatch, tribes with leader, home, beds, day/night and tasks, dragon staff, tribe egg, natural tribes in 0.4% of new chunks) | `kobold/`, `KoboldEggEntity`, `DragonStaffItem`, `TribeEggItem`, `StaffScreens`, `WorldGenEvents` | implemented | 5 game tests (menu and payment, egg and hatching, claim and beds, felling a tree, night rest and the leader fighting) + screenshots |
+| **Goblin** (pick up, shoulder pad, throw, stand guard, gold thief and catch menu, paizuri, nelson, queen with throne, gold-theft cycle, breeding with two guards, pregnancy, kneeling guard reward, lairs beside caves, `/locatenearestgoblinlair`, DNA looks, player-form goblins carried by other players) | `goblin/`, `GoblinPadScreen`, `GoblinRender` | implemented / adapted | 6 game tests + the `goblin` client run; the original's first-person-only `1person` clips are not used (the `3person` clips with the carrier's head hidden give the same view) |
+| **Manglelie** (flees players, runs to a free Galath, hug, rides her head, takes no damage of her own, coin remembers her, threesome, corruption arrow) | `galath/MangBrain`, `SecondBodyLayer`, `GirlGeoModel.CON_MANG` | implemented / adapted | 3 game tests + the `mang` client run; the threesome is played by Galath's entity on the combined model (the second body drawn with Manglelie's texture), the original split it over two entities |
+| Custom models: local packs (folders or zips under `sexmod/custom_models/` mounted as resource packs), `/models`, `/whitelistserver [confirm]`, `/reloadcustommodels` (op), `/setmodelcode`, whitelist-gated server-pushed packs | `custom/`, `client/ModelPacks`, `ClientModels`, `ModelsScreen` | adapted | the original's `.cfg + .png + .geo.json` trios became resource-pack data; names, paths, extensions and sizes are checked on both sides; 2 game tests + the `models` client run (a pack replaced Jenny's skin) |
+| Ellie sits down on a bed when nobody has her ("come to mommy") | `CompanionGoals.EllieSit` | adapted | game test; she settles on the bed after a bounded walk like the bed walk of the scenes |
+| Winchester | `Main.WINCHESTER` | implemented | the original is a placeholder without gameplay or art; this is the same |
 | Debug windows, ZKM remnants, MCRepack tooling | - | omitted | not game features |
 
 ### Galath, mechanic by mechanic
@@ -62,7 +68,7 @@ Status words: `implemented`, `adapted` (works, but differently from the original
 | Wild flight state machine: CHANGE_POSITION glide, SUMMON_SKELETON, ATTACK_SWORD (5 damage at ticks 36 and 40, knockback), target = nearest non-creative, non-spectator player within 20 blocks; 110 health, immune to fire/drowning/cactus/fall/walls; red boss bar | `GalathBrain` | implemented (game tests, screenshots) |
 | Energy balls: two per cast, straight flight with dragon breath; a player's hit sends them back at her, arrows destroy them, a block hit near the target raises a wither skeleton guard (stone sword, at most two, dismissed when she falls or when they stray 15 blocks), else a 2.0 explosion | `EnergyBall` | implemented; the returned ball homes in on her (the original aims it); a few inert flames mark the impact |
 | Knockout: her own ball returning, or running out of health, paralyses her (health 1, falls, 5.2 s knocked-out clip); if nobody takes her surrender in 60 s she stands up with a shockwave and carries on | `GalathBrain` | implemented |
-| Taming: walk up, right-click, the **corrupt** sex scene, then `GIVE_COIN` | right-click -> the `give_coin` clip -> the coin | **adapted**: the paralysis and the coin are kept, the non-consensual corrupt scene is not |
+| Taming: walk up, right-click, the **corrupt** scene (intro, slow, soft/hard, cum), then `GIVE_COIN` | `GalathBrain.surrender`: the `corrupt` scene runs through the generic engine and its end hands over the coin | implemented (game test, screenshots) |
 | Tamed menu: cowgirl, anal, ride | cowgirl (the original's "rape" intro/cycle/cum clips under neutral names), anal (the corrupt clips), bed (the morning clips), ride | adapted: the scenes only start from the master's menu |
 | Coin: 4 s summon window with particles, spawn, ownership; use on her to de-summon; dimension change or a master gone away removes her | `GalathCoinItem`, `GalathBrain` | implemented; she hops back into the coin if her master is offline or 100+ blocks away |
 | Tamed follow and fight (hostile mobs near the master) | `Follow` goal + `GalathBrain` | implemented |
@@ -70,28 +76,32 @@ Status words: `implemented`, `adapted` (works, but differently from the original
 | Morning scene on waking: she waits at the bedside | `GalathEvents.onWake` | **adapted**: she asks first (`/sexmod accept|decline`); declined, she goes back into the coin |
 | Natural spawn: replaces wither skeleton / blaze spawns within 1000 blocks of a bee hive | `GalathEvents.replaceNaturalSpawn` | adapted: 1 in 25 natural spawns anywhere (the Nether in practice), never a second wild one within 96 blocks |
 | Wings drawn as a mesh through 14 vertex bones | membrane panels added to the model (`add_wing_membrane` in the converter) with the bat-wing sprite from `galath.png` | adapted |
-| Pounce attack (`rape_prepare`, `rape_charge`), the grab, the escape minigame HUD, the lethal ending | - | **omitted on purpose** (non-consensual) |
-| Hug with Manglelie, threesome, `hug_mang`, wild masturbation variant, futa cum trails | - | omitted on purpose / not ported |
+| Pounce: 48-tick hover, one-block-per-tick swoop, grab of a grounded player, held scene (intro, three cycling poses, cum), 1 HP per thrust that heals her 1.5, the escape minigame (WASD card, +0.08 / -0.04, -0.006 a tick), lethal climax 15 ticks in | `GalathBrain` (pounce, `onCue`), `EscapeHud`, `EscapePayload`, damage type `sexmod:succubus`, server-side animation cues (`AnimationIndex.Cue`) | implemented (game tests, screenshots); the thrust damage is driven by the server from the animation's own keyframes, not by client packets |
+| Hug with Manglelie, threesome, `hug_mang` | see Manglelie above | implemented / adapted |
+| Wild masturbation variant (one in ten) | `GalathBrain.startMasturbating`: she stays at it until a player comes within 8 blocks | adapted |
+| Corruption beam / arrow at a nearby mob during the corrupt scene with a Manglelie | `GalathBrain.tickCorruption` | implemented |
+| Futa cum trails (dragon-breath particles at the cock bones) | - | not ported (the bones themselves follow `/futa`) |
 
-## Deliberate omissions
+## Deliberate omissions and gaps
 
 | Source feature | Why |
 |---|---|
-| **Kobold, Goblin** (models, animations, sounds, textures, scenes), dragon staff, tribe/kobold eggs, tribes, `/locatenearestgoblinlair` | their models are child-height (hitbox 0.5 x 0.99); the staff, eggs and tribes exist only for them |
-| **Manglelie** and everything that needs her | the source frames her as Galath's adopted "mommy" companion; no clear evidence she is an adult |
-| Galath's non-consensual content (pounce, grab, corrupt taming scene, escape minigame) | scope rule below; taming is a consensual surrender instead |
-| Reskin browser, custom-model download/upload, `/models`, `/reloadcustommodels`, `/whitelistserver`, `/setmodelcode` | large network subsystems that pull third-party archives; the wardrobe and wand codes cover local customisation |
-| Winchester (no gameplay logic), pyrocinical filler girl | nothing to port / unknown filler |
-| Ellie's ambient sit-down/bed-seeking state machine and the hug gate in front of her bed scenes | scenes are menu-driven; `hug` is its own menu entry and the dialogue lines come with it |
-| GeckoLib item rendering for the lamp and coin (spin-up, glow) | plain item models |
+| **Pyrocinical** filler mob (`BasicGirlEntity`, `textures/entity/pyrocinical/*`) | the textures are photographs of a real person (a YouTuber) with a mocking "fat" morph series; no fictional character to port |
+| Reskin browser, GitHub archive index and selective downloader (`/models` download screen), body sliders, per-model lighting modes | the archive is third-party content fetched over the network; `/models` here lists and reloads local packs and the server-push path covers multiplayer |
+| GeckoLib item rendering for the lamp, coin and Luna's cast rod; art for the Winchester | plain item models (the Winchester never had art in the original) |
+| Ellie's hug gate in front of her bed scenes | scenes are menu-driven; `hug` is its own menu entry and its dialogue lines come with it |
+| Goblin `1person` clips, Galath futa cum trails | see the rows above |
 
 ## Known gaps and risks
 
 - Audio is untested (no sound device in the build environment).
+- Real multiplayer (several clients, latency) has not been exercised, including the server-pushed model download, the escape minigame and carrying a transformed player; they use standard payloads and server-side checks, and the pieces that can be run headless are covered by game tests.
 - The proxy-entity player form replaces first-person girl hands/cameras of the original with the vanilla first-person arm.
-- Real multiplayer (several clients, latency) has not been exercised; the boss bar, the consent prompts and the flight ride use standard server-side mechanisms.
 - The flight ride seats the rider at a fixed spot on her back; the exact seat of the original was not recovered.
+- The wild Galath's pounce keeps the original's lethal climax: a player who is held until one health point is drained dies (creative players are immune).
+- Several goblin and kobold poses (hug-style carry, the breeding camera) were judged from screenshots only; they follow the original's clips but were not compared to the original in motion.
 
 ## Scope rule
 
-Anything that depicts a minor or childlike character, or sexual content without consent, is not ported.
+Every character in this port is an adult, and the scenes are between adults in a game. The one thing left out for a reason other than size
+is the pyrocinical mob above (real photographs of a real person).

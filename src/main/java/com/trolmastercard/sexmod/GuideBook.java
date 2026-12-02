@@ -16,7 +16,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 /** The guide book every player gets once; bump VERSION to hand out a revised book to existing saves. */
 @EventBusSubscriber(modid = Main.MODID)
 public final class GuideBook {
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
     private static final String KEY = "sexmod_guide_version";
 
     private static final String[] PAGES = {
@@ -28,6 +28,11 @@ public final class GuideBook {
             "HORNY POTION\nMundane potion plus a poppy.\nGirls skip the payment while it lasts.\nDrinking it lets you pick a girl to become. L opens your wardrobe while transformed. /sexmod revert turns you back.",
             "GALATH\nA rare winged succubus: wild ones replace some wither skeleton and blaze spawns in the Nether. She fights with energy balls, guards and her sword.\nHit her energy balls back at her, or wear her down: she falls and yields. Walk up and right-click her to accept her surrender and get her coin.",
             "GALATH'S COIN\nHold use on the coin for four seconds to call her; use it on her to send her back.\nHer menu: cowgirl, anal, bed and ride. While riding, look to steer, Jump boosts (three charges), Shift gets off.\nWake up in the morning with her coin and she waits by the bed and asks.",
+            "WILD GALATH\nA wild Galath may hover, then swoop at a lone player on the ground. If she catches you the scene runs and a card shows WASD keys: press the key it shows to fill the bar and get away. Held to the end it is not survivable.\nA knocked-out Galath is tamed by right-clicking her.",
+            "KOBOLDS\nSmall reptilian tribes. A tribe egg makes four; the dragon staff names and claims a tribe and sends its members to follow, fell trees, mine and gather. They work by day and sleep at night.\nA kobold asks three gold ingots and an iron pickaxe; only her master gets the mating press, which ends with an egg that hatches into the tribe.",
+            "GOBLINS\nRight-click a goblin to pick her up (one at a time). Hold G with her on your shoulder: left throws her, right then up is paizuri, right then down is anal.\nA queen sends thieves after the gold in your pockets: catch the runner within 3.5 blocks and choose use her or take your stuff back. /locatenearestgoblinlair finds a lair; walk into a throne room and the queen and her guards take you.",
+            "MANGLELIE\nA wild Manglelie runs from players, but runs to a Galath who has none. A Galath with one carries her on her head; her coin remembers her and her menu offers the threesome. Hits on the little one go to Galath.",
+            "CUSTOM MODELS\nPut a pack (a folder with an assets directory, or a zip) in sexmod/custom_models. It is mounted on top of the mod's own models and textures. /models lists the packs and reloads them.\nA server may offer packs: /whitelistserver tells you what that means, /whitelistserver confirm allows it. /setmodelcode pastes a wardrobe code.",
             "OTHER ITEMS\nAllies Lamp: summon Allie, three wishes.\nFind it in dungeon, mineshaft, pyramid and mansion chests.\nLuna's rod: a fishing rod with 64 uses.\nGirl wand: right-click a girl to hide or show parts of her model, left-click to copy her wardrobe code, Paste in the wardrobe to use one.",
             "WORLD\nGirls live in houses: Jenny in plains and forests, Ellie in taigas and dark forests, Bia in birch forests, Luna on the ocean.\nSlime girls roam swamps, bees roam forests.",
             "CONFIG AND COMMANDS\nconfig/sexmod-common.toml: house generation, skin loading, flying.\nsexmod-client.toml and /futa true|false: Galath's futa bones.\nPut steve.png (wide arms) or alex.png (slim) in sexmod/player_skin/ to use that skin on the characters during scenes."

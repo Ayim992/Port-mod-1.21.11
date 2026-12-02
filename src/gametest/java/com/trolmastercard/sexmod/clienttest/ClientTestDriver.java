@@ -175,6 +175,10 @@ public final class ClientTestDriver {
             buildPounceSteps();
             return;
         }
+        if ("models".equals(System.getProperty("sexmod.clienttest.mode"))) {
+            buildModelSteps();
+            return;
+        }
         STEPS.add(new Step(20, "setup", mc -> {
             command(mc, "time set noon");
             command(mc, "weather clear");
@@ -638,6 +642,41 @@ public final class ClientTestDriver {
         STEPS.add(new Step(60, "pinned: the minigame card", mc -> shot(mc, "x2_pinned")));
         STEPS.add(new Step(2, "third person", mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK)));
         STEPS.add(new Step(10, "pinned, third person", mc -> shot(mc, "x3_pinned_tp")));
+        STEPS.add(new Step(5, "quit", mc -> mc.stop()));
+    }
+
+    private static void buildModelSteps() {
+        STEPS.add(new Step(20, "setup", mc -> {
+            command(mc, "gamerule send_command_feedback false");
+            command(mc, "time set noon");
+            command(mc, "weather clear");
+            command(mc, "tp @s 0 -60 0 180 0");
+            command(mc, "summon sexmod:jenny 0 -60 -3 {NoAI:1b,Rotation:[0f,0f]}");
+        }));
+        STEPS.add(new Step(40, "before", mc -> shot(mc, "c0_before")));
+        STEPS.add(new Step(2, "write a texture pack", mc -> {
+            try {
+                java.nio.file.Path pack = com.trolmastercard.sexmod.client.ModelPacks.root().resolve("test_pack").resolve("assets/sexmod/textures/entity/jenny");
+                java.nio.file.Files.createDirectories(pack);
+                var image = new java.awt.image.BufferedImage(128, 128, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                for (int x = 0; x < 128; x++) for (int y = 0; y < 128; y++) image.setRGB(x, y, ((x + y) / 8) % 2 == 0 ? 0xFFFF00FF : 0xFF00FFFF);
+                javax.imageio.ImageIO.write(image, "png", pack.resolve("jenny.png").toFile());
+                System.out.println("[clienttest] packs found: " + com.trolmastercard.sexmod.client.ModelPacks.discover().size());
+            } catch (Exception e) {
+                System.out.println("[clienttest] could not write the pack: " + e);
+            }
+        }));
+        STEPS.add(new Step(2, "open the models screen", mc -> mc.setScreen(new com.trolmastercard.sexmod.client.ModelsScreen())));
+        STEPS.add(new Step(15, "shot screen", mc -> shot(mc, "c1_screen")));
+        STEPS.add(new Step(2, "reload", mc -> {
+            mc.setScreen(null);
+            com.trolmastercard.sexmod.client.ModelPacks.reload();
+        }));
+        for (int i = 0; i < 24; i++) {
+            final int n = i;
+            STEPS.add(new Step(40, "poll " + i, mc -> System.out.println("[clienttest] overlay=" + (mc.getOverlay() == null ? "none" : mc.getOverlay().getClass().getSimpleName()) + " at poll " + n)));
+        }
+        STEPS.add(new Step(5, "after", mc -> shot(mc, "c2_after")));
         STEPS.add(new Step(5, "quit", mc -> mc.stop()));
     }
 

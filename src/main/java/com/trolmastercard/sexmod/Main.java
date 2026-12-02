@@ -183,6 +183,13 @@ public class Main {
                 girl.galathBrain().escape(player);
             }
         });
+        registrar.playToClient(com.trolmastercard.sexmod.custom.ModelPayloads.Offer.TYPE, com.trolmastercard.sexmod.custom.ModelPayloads.Offer.CODEC,
+                (payload, context) -> com.trolmastercard.sexmod.custom.ClientHooks.offer.accept(payload));
+        registrar.playToClient(com.trolmastercard.sexmod.custom.ModelPayloads.Piece.TYPE, com.trolmastercard.sexmod.custom.ModelPayloads.Piece.CODEC,
+                (payload, context) -> com.trolmastercard.sexmod.custom.ClientHooks.piece.accept(payload));
+        registrar.playToServer(com.trolmastercard.sexmod.custom.ModelPayloads.Request.TYPE, com.trolmastercard.sexmod.custom.ModelPayloads.Request.CODEC, (payload, context) -> {
+            if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) com.trolmastercard.sexmod.custom.ServerModels.send(player, payload.names());
+        });
         registrar.playToServer(AdvancePayload.TYPE, AdvancePayload.CODEC, (payload, context) -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer player
                     && player.getVehicle() instanceof GirlEntity girl) {

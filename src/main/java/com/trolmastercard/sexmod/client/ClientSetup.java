@@ -45,6 +45,8 @@ public final class ClientSetup {
             event.registerEntityRenderer(Main.ENERGY_BALL.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
             event.registerEntityRenderer(Main.KOBOLD_EGG_ENTITY.get(), KoboldEggRenderer::new);
             com.trolmastercard.sexmod.kobold.StaffPayloads.openScreen = StaffScreens::open;
+            com.trolmastercard.sexmod.custom.ClientHooks.offer = ClientModels::onOffer;
+            com.trolmastercard.sexmod.custom.ClientHooks.piece = ClientModels::onPiece;
             GirlEntity.openMenu = girl -> Minecraft.getInstance().setScreen(new ActionScreen(girl));
             GirlEntity.firstPersonCarrier = girl -> {
                 Minecraft client = Minecraft.getInstance();

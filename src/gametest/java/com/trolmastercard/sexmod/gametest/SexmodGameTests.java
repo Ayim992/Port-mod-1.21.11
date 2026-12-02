@@ -96,6 +96,7 @@ public final class SexmodGameTests {
         TESTS.put("tribe_rests_at_night_and_leader_fights", SexmodGameTests::tribeRestAndFight);
         GoblinGameTests.add(TESTS);
         GalathGameTests.add(TESTS);
+        ModelGameTests.add(TESTS);
     }
 
     private SexmodGameTests() {}

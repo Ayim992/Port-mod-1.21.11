@@ -326,5 +326,20 @@
  "msg.sexmod.lair.none": "No nearby goblin lair found uwu",
  "msg.sexmod.lair.found": "goblin lair found at %1$s %2$s %3$s",
  "death.attack.sexmod.succubus": "%1$s was drained dry",
- "death.attack.sexmod.succubus.player": "%1$s was drained dry by %2$s"
+ "death.attack.sexmod.succubus.player": "%1$s was drained dry by %2$s",
+ "gui.sexmod.models.title": "Custom models",
+ "gui.sexmod.models.pack": "Sexmod custom model pack",
+ "gui.sexmod.models.open": "Open folder",
+ "gui.sexmod.models.reload": "Reload models",
+ "gui.sexmod.models.folder": "Packs go in %s",
+ "gui.sexmod.models.empty": "No custom model packs installed. Put a pack (a folder with an assets directory, or a zip) in the folder.",
+ "msg.sexmod.models_reloaded": "Reloaded the custom model folder: %s pack(s) on offer.",
+ "msg.sexmod.models_offered": "This server offers %s custom model pack(s). They are not downloaded unless you trust the server: type /whitelistserver to read what that means.",
+ "msg.sexmod.whitelist_warn": "Only whitelist servers you trust. Models and textures from %s will be downloaded to your game folder and shown in your game. Type /whitelistserver confirm to allow it.",
+ "msg.sexmod.whitelist_done": "%s is whitelisted. Its custom models are being downloaded.",
+ "msg.sexmod.whitelist_singleplayer": "This only works on a multiplayer server.",
+ "msg.sexmod.modelcode_bad": "That is not a valid model code.",
+ "msg.sexmod.modelcode_no_target": "Look at a character, or transform into one first.",
+ "msg.sexmod.modelcode_wrong_girl": "That code is for %s.",
+ "msg.sexmod.modelcode_sent": "Model code sent."
 }

@@ -21,6 +21,7 @@ final class GalathGameTests {
         tests.put("galath_cues_are_read_from_the_animation_files", GalathGameTests::cues);
         tests.put("galath_pounce_grabs_holds_and_lets_go_after_the_climax", GalathGameTests::pounce);
         tests.put("galath_pounce_can_be_escaped", GalathGameTests::escape);
+        tests.put("galath_knocked_out_during_a_pounce_lets_go", GalathGameTests::knockedOutWhilePouncing);
         tests.put("manglelie_flees_players_and_runs_to_a_free_galath", GalathGameTests::mangAdoption);
         tests.put("manglelie_rides_her_mommy_and_takes_no_damage", GalathGameTests::mangRides);
         tests.put("galath_threesome_with_her_manglelie", GalathGameTests::threesome);
@@ -193,6 +194,18 @@ final class GalathGameTests {
                 .thenWaitUntil(() -> h.assertTrue(!level.getEntitiesOfClass(net.minecraft.world.entity.projectile.arrow.Arrow.class, new AABB(zombie.position(), zombie.position()).inflate(20.0)).isEmpty()
                         || zombie.getHealth() < zombie.getMaxHealth(), "an arrow flies at it from above Galath"))
                 .thenWaitUntil(() -> h.assertTrue(galath.galathBrain().corruptTarget() == null && !zombie.isNoAi(), "after 60 ticks it is let go"))
+                .thenSucceed();
+    }
+
+    private static void knockedOutWhilePouncing(GameTestHelper h) {
+        GirlEntity galath = galath(h);
+        ServerPlayer player = victim(h, galath);
+        galath.galathBrain().pounce(player);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(galath.inScene() && galath.getAnimation().startsWith("rape"), "she grabs him, was " + galath.getAnimation()))
+                .thenExecute(() -> galath.galathBrain().knockOut(null))
+                .thenWaitUntil(() -> h.assertTrue(!galath.inScene() && player.getVehicle() == null && galath.isParalyzed() && !galath.galathBrain().rapeActive(), "being knocked out frees him"))
+                .thenWaitUntil(() -> h.assertTrue(galath.galathBrain().canSurrender(), "and she waits on the ground for her surrender to be taken"))
                 .thenSucceed();
     }
 }

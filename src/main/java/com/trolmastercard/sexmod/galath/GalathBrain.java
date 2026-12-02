@@ -721,6 +721,8 @@ public final class GalathBrain {
     /** Wild Galath's health ran out (or her own energy ball came back): she falls and yields. */
     public void knockOut(@Nullable Vec3 from) {
         if (this.galath.isParalyzed() || this.galath.hasOwner()) return;
+        // knocked out in the middle of a pounce: the player is let go
+        if (this.rapeActive) this.galath.cutScene();
         this.galath.setHealth(1.0F);
         this.galath.setParalyzed(true);
         this.targetId = null;

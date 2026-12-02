@@ -366,11 +366,14 @@ public final class ClientTestDriver {
             GirlEntity galath = find(mc, GirlType.GALATH);
             if (galath != null) System.out.println("[clienttest] interact -> " + mc.gameMode.interact(mc.player, galath, net.minecraft.world.InteractionHand.MAIN_HAND));
         }));
+        STEPS.add(new Step(50, "the corrupt intro plays", mc -> shot(mc, "g22_corrupt_intro")));
+        STEPS.add(new Step(2, "next stage", mc -> advance(mc)));
+        STEPS.add(new Step(30, "corrupt hard", mc -> shot(mc, "g22b_corrupt_hard")));
+        STEPS.add(new Step(2, "next stage", mc -> advance(mc)));
+        STEPS.add(new Step(60, "give coin a", mc -> shot(mc, "g22c_give_coin_a")));
         STEPS.add(new Step(5, "face", ClientTestDriver::faceGalath));
-        STEPS.add(new Step(60, "give coin a", mc -> shot(mc, "g22_give_coin_a")));
-        STEPS.add(new Step(5, "face", ClientTestDriver::faceGalath));
-        STEPS.add(new Step(90, "give coin b", mc -> shot(mc, "g23_give_coin_b")));
-        STEPS.add(new Step(90, "after the scene", mc -> {
+        STEPS.add(new Step(150, "give coin b", mc -> shot(mc, "g23_give_coin_b")));
+        STEPS.add(new Step(60, "after the scene", mc -> {
             GirlEntity galath = find(mc, GirlType.GALATH);
             boolean coin = false;
             for (int slot = 0; slot < mc.player.getInventory().getContainerSize(); slot++) {

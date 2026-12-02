@@ -23,12 +23,17 @@ public final class ModComponents {
             builder -> builder.persistent(ExtraCodecs.NON_NEGATIVE_INT).networkSynchronized(ByteBufCodecs.VAR_INT));
 
     /** The soul a Galath coin is bound to: her master and the health she had when she last went back into the coin. */
-    public record GalathSoul(UUID owner, float health) {
+    public record GalathSoul(UUID owner, float health, boolean mang) {
+        public GalathSoul(UUID owner, float health) {
+            this(owner, health, false);
+        }
+
         public static final Codec<GalathSoul> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 UUIDUtil.CODEC.fieldOf("owner").forGetter(GalathSoul::owner),
-                Codec.FLOAT.fieldOf("health").forGetter(GalathSoul::health)).apply(instance, GalathSoul::new));
+                Codec.FLOAT.fieldOf("health").forGetter(GalathSoul::health),
+                Codec.BOOL.optionalFieldOf("mang", false).forGetter(GalathSoul::mang)).apply(instance, GalathSoul::new));
         public static final StreamCodec<ByteBuf, GalathSoul> STREAM_CODEC = StreamCodec.composite(
-                UUIDUtil.STREAM_CODEC, GalathSoul::owner, ByteBufCodecs.FLOAT, GalathSoul::health, GalathSoul::new);
+                UUIDUtil.STREAM_CODEC, GalathSoul::owner, ByteBufCodecs.FLOAT, GalathSoul::health, ByteBufCodecs.BOOL, GalathSoul::mang, GalathSoul::new);
     }
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<GalathSoul>> GALATH_SOUL = COMPONENTS.registerComponentType("galath_soul",

@@ -88,6 +88,8 @@ public final class GirlActions {
         // her wild pounce (the escape minigame runs against it) and the taming scene of a knocked-out Galath: no menu offers these
         add(GirlType.GALATH, scene("rape", null, 0, false, "rape_intro", "rape0", "rape_cum"));
         add(GirlType.GALATH, scene("corrupt", null, 0, false, "corrupt_intro", "corrupt_slow", "corrupt_hard", "corrupt_cum", "give_coin"));
+        // the threesome with her Manglelie (offered only to a master whose Galath has one)
+        add(GirlType.GALATH, scene("threesome", null, 0, false, "double_holding_slow", "double_holding_soft", "double_holding_hard", "double_holding_cum"));
 
         // Kobold: customers pay three gold ingots and an iron pickaxe (after the payment clip); only her master gets the mating press.
         Extras kobold = new Extras(Items.IRON_PICKAXE, 1, false, "paymentBackpack");
@@ -115,7 +117,9 @@ public final class GirlActions {
             new String[] {"goblin", "nelson_slow", "nelson_slow2"}, new String[] {"goblin", "nelson_fasts", "nelson_fastc"},
             new String[] {"goblin", "breeding_slow_1l", "breeding_slow_1r"}, new String[] {"goblin", "breeding_fast_1s", "breeding_fast_1c"},
             // Galath's rape and cowgirl loops cycle through their three poses (rape_switch keeps the next one different)
-            new String[] {"galath", "rape0", "rape1", "rape2"}, new String[] {"galath", "cowgirl0", "cowgirl1", "cowgirl2"});
+            new String[] {"galath", "rape0", "rape1", "rape2"}, new String[] {"galath", "cowgirl0", "cowgirl1", "cowgirl2"},
+            new String[] {"galath", "double_holding_slow", "double_holding_slow1", "double_holding_slow2", "double_holding_slow3"},
+            new String[] {"galath", "double_holding_hard", "double_holding_hard1", "double_holding_hard2"});
 
     /** The pose to continue with after a loop ends: half the time the sister pose, otherwise null (keep this one). */
     public static @Nullable String variantOf(GirlType type, String clip, net.minecraft.util.RandomSource random) {

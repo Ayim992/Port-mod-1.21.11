@@ -429,7 +429,7 @@ public final class SexmodGameTests {
 
     private static void menus(GameTestHelper h) {
         var galath = com.trolmastercard.sexmod.GirlActions.forType(GirlType.GALATH).stream().map(a -> a.id())
-                .filter(id -> !com.trolmastercard.sexmod.GirlActions.HIDDEN.contains(id)).toList();
+                .filter(id -> !com.trolmastercard.sexmod.GirlActions.HIDDEN.contains(id) && !id.equals("threesome")).toList();
         h.assertTrue(galath.equals(java.util.List.of("cowgirl", "anal", "bed", "ride")), "Galath's menu is cowgirl, anal, bed and ride, got " + galath);
         var cowgirl = com.trolmastercard.sexmod.GirlActions.find(GirlType.GALATH, "cowgirl");
         h.assertTrue(cowgirl != null && cowgirl.stages().equals(java.util.List.of("cowgirl_intro", "cowgirl0", "cowgirl1", "cowgirl2", "cowgirl_cum")), "her cowgirl chain uses the restored clips");

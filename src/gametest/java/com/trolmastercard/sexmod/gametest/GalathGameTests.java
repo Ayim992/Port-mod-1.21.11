@@ -19,6 +19,9 @@ final class GalathGameTests {
         tests.put("galath_cues_are_read_from_the_animation_files", GalathGameTests::cues);
         tests.put("galath_pounce_grabs_holds_and_lets_go_after_the_climax", GalathGameTests::pounce);
         tests.put("galath_pounce_can_be_escaped", GalathGameTests::escape);
+        tests.put("manglelie_flees_players_and_runs_to_a_free_galath", GalathGameTests::mangAdoption);
+        tests.put("manglelie_rides_her_mommy_and_takes_no_damage", GalathGameTests::mangRides);
+        tests.put("galath_threesome_with_her_manglelie", GalathGameTests::threesome);
     }
 
     private static GirlEntity galath(GameTestHelper h) {
@@ -76,6 +79,81 @@ final class GalathGameTests {
                 .thenExecute(() -> galath.galathBrain().escape(player))
                 .thenWaitUntil(() -> h.assertTrue(!galath.inScene() && player.getVehicle() == null && !galath.galathBrain().rapeActive(), "winning the minigame frees him"))
                 .thenExecute(() -> h.assertTrue(galath.galathBrain().state() == GalathBrain.State.CHANGE_POSITION && player.getY() > galath.getY() - 0.5, "she backs off"))
+                .thenSucceed();
+    }
+
+    private static GirlEntity mang(GameTestHelper h, int x, int z) {
+        return h.spawn(Main.GIRLS.get(GirlType.MANGLELIE).get(), new BlockPos(x, 1, z));
+    }
+
+    private static void mangAdoption(GameTestHelper h) {
+        // alone with a player she is afraid
+        GirlEntity shy = mang(h, 2, 2);
+        ServerPlayer player = victim(h, shy);
+        player.setPos(shy.getX() + 4.0, shy.getY(), shy.getZ());
+        // far away from the shy one, a free Galath and a Mang who has found her
+        GirlEntity galath = h.spawn(Main.GIRLS.get(GirlType.GALATH).get(), new BlockPos(10, 1, 12));
+        GirlEntity mang = mang(h, 10, 8);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(shy.mangBrain().scared(), "a wild Manglelie runs from a player"))
+                .thenWaitUntil(() -> h.assertTrue(galath.hasMang() && mang.mommyId() != null && mang.mommyId().equals(galath.getUUID()),
+                        "she runs to the free Galath and is hugged, was " + mang.actionClip() + " at " + mang.distanceTo(galath)))
+                .thenExecute(() -> {
+                    h.assertTrue(galath.getAnimation().equals("hug_mang") && mang.actionClip().equals("sit_on_galath"), "the hug begins, she sits on her head");
+                    h.assertTrue(galath.galathBrain().mangId().equals(mang.getUUID()), "Galath knows her");
+                })
+                .thenSucceed();
+    }
+
+    private static void mangRides(GameTestHelper h) {
+        GirlEntity galath = galath(h);
+        galath.setOwner(java.util.UUID.randomUUID());
+        galath.galathBrain().spawnMang();
+        var level = h.getLevel();
+        GirlEntity mang = galath.galathBrain().mang();
+        h.assertTrue(mang != null && galath.hasMang(), "a Galath who has one makes her anew");
+        h.startSequence()
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    h.assertTrue(Math.abs(mang.getY() - (galath.getY() + com.trolmastercard.sexmod.galath.MangBrain.SEAT_HEIGHT)) < 0.01 && mang.distanceToSqr(galath.getX(), mang.getY(), galath.getZ()) < 0.01,
+                            "she sits on Galath's head");
+                    float health = mang.getHealth();
+                    float galathHealth = galath.getHealth();
+                    mang.hurtServer(level, level.damageSources().generic(), 5.0F);
+                    h.assertTrue(mang.getHealth() == health && galath.getHealth() < galathHealth, "the hit goes to her mommy");
+                    h.assertTrue(!mang.isPickable(), "nobody can click her");
+                    var coin = new net.minecraft.world.item.ItemStack(Main.GALATH_COIN.get());
+                    com.trolmastercard.sexmod.item.GalathCoinItem.bind(coin, galath.getOwnerId(), galath.getHealth(), galath.hasMang());
+                    h.assertTrue(com.trolmastercard.sexmod.item.GalathCoinItem.soul(coin).mang(), "the coin remembers her");
+                    galath.galathBrain().deSummon();
+                })
+                .thenWaitUntil(() -> h.assertTrue(mang.isRemoved() && galath.hasMang(), "when Galath goes into her coin the little one goes with her"))
+                .thenSucceed();
+    }
+
+    private static void threesome(GameTestHelper h) {
+        GirlEntity galath = galath(h);
+        ServerPlayer master = h.makeMockServerPlayerInLevel();
+        master.setPos(galath.getX() + 1.0, galath.getY(), galath.getZ());
+        galath.setOwner(master.getUUID());
+        galath.performAction(master, "threesome");
+        h.assertTrue(!galath.inScene(), "without a Manglelie the menu does not offer it");
+        galath.galathBrain().spawnMang();
+        GirlEntity mang = galath.galathBrain().mang();
+        galath.performAction(master, "threesome");
+        h.assertTrue(galath.inScene() && galath.getAnimation().equals("double_holding_slow") && master.getVehicle() == galath, "the master starts it, got " + galath.getAnimation());
+        h.assertTrue(mang.isInvisible(), "her body is part of the combined model for its length");
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    galath.advanceByPlayer(master);
+                    h.assertTrue(galath.getAnimation().startsWith("double_holding_soft") || galath.getAnimation().startsWith("double_holding_hard"), "on to the harder pace, was " + galath.getAnimation());
+                })
+                .thenWaitUntil(() -> {
+                    galath.advanceByPlayer(master);
+                    h.assertTrue(galath.getAnimation().equals("double_holding_cum"), "and the climax, was " + galath.getAnimation());
+                })
+                .thenWaitUntil(() -> h.assertTrue(!galath.inScene() && master.getVehicle() == null, "then it is over"))
+                .thenExecute(() -> h.assertTrue(!mang.isInvisible() && galath.hasMang(), "the little one is back on her head"))
                 .thenSucceed();
     }
 }

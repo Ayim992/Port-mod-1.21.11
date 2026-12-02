@@ -35,12 +35,12 @@ public final class AnimationIndex {
             "ellie|bowcharge", "ellie|carry_intro", "ellie|cowgirlstart", "ellie|dash", "ellie|missionary_start", "ellie|sitdown", "ellie|throwpearl",
             "galath|bed_cum", "galath|corrupt_cum", "galath|cowgirl_cum",
             "kobold|blowjobstart", "kobold|blowjobcum", "kobold|analcum", "kobold|mating_press_start", "kobold|mating_press_cum",
-            "goblin|paizuri_cum", "galath|rape_cum", "galath|rape_intro", "goblin|nelson_intro", "goblin|breeding_cum_1", "goblin|breeding_cum_2", "goblin|breeding_cum_3",
+            "goblin|paizuri_cum", "galath|rape_cum", "galath|rape_intro", "galath|hug_mang", "galath|double_holding_cum", "goblin|nelson_intro", "goblin|breeding_cum_1", "goblin|breeding_cum_2", "goblin|breeding_cum_3",
             "jenny|blowjobcum", "jenny|bowcharge", "jenny|doggycum", "jenny|doggystart", "jenny|paizuri_cum", "jenny|paizuri_start", "jenny|throwpearl",
             "luna|bowcharge", "luna|sitting_cum", "luna|touch_boobs_cum");
     /** Clips whose scene stage ends sooner than the clip does (the original ended them from a cue or a timer): ticks. */
     private static final Map<String, Integer> CAPS = Map.of("goblin|jump_1", 26, "goblin|breeding_cum_1", 100, "goblin|paizuri_cum", 39, "goblin|nelson_cum", 33,
-            "galath|rape_cum", 28, "galath|rape_intro", 43, "galath|give_coin", 140, "galath|corrupt_cum", 30);
+            "galath|rape_cum", 28, "galath|rape_intro", 43, "galath|give_coin", 140, "galath|corrupt_cum", 30, "galath|hug_mang", 239);
     /** Clips the exporter marked "hold on last frame" that the original played in a loop until the player moved on. */
     private static final java.util.Set<String> FORCE_LOOP = java.util.Set.of("galath|corrupt_slow");
     private final Map<String, Clip> clips = new HashMap<>();

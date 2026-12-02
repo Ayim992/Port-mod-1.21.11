@@ -34,6 +34,7 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
         if (type.renderScale != 1.0F) this.withScale(type.renderScale);
         this.withRenderLayer(BoneTintLayer::new);
         this.withRenderLayer(PartnerSkinLayer::new);
+        if (type == GirlType.GALATH) this.withRenderLayer(SecondBodyLayer::new);
         this.withRenderLayer(ArmorLayer::new);
         this.withRenderLayer(HandItemsLayer::new);
     }
@@ -53,6 +54,12 @@ public class GirlRenderer<R extends LivingEntityRenderState & GeoRenderState> ex
             KoboldLook.Data look = KoboldLook.read(girl, girl.hasCue("renderEgg"));
             renderState.addGeckolibData(LOOK, look);
             renderState.addGeckolibData(BoneTintLayer.TINTS, look.tints());
+        }
+        if (girl.isGalath()) {
+            String clip = girl.getAnimation().toLowerCase();
+            boolean together = girl.hasMang() && (clip.startsWith("double_holding") || clip.equals("hug_mang"));
+            renderState.addGeckolibData(GirlGeoModel.CON_MANG, together);
+            renderState.addGeckolibData(SecondBodyLayer.ACTIVE, together);
         }
         if (girl.girlType() == GirlType.GOBLIN) {
             GoblinRender.Data look = GoblinRender.read(girl);

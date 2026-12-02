@@ -14,6 +14,9 @@ public class GirlGeoModel extends GeoModel<GirlEntity> {
     public static final DataTicket<int[]> ARMOR = DataTicket.create("sexmod_armor", int[].class);
     public static final DataTicket<String> HIDDEN = DataTicket.create("sexmod_hidden_bones", String.class);
     public static final DataTicket<Boolean> DRESSED = DataTicket.create("sexmod_dressed", Boolean.class);
+    /** Galath's combined model with her Manglelie's second body, used for the hug and the threesome. */
+    public static final DataTicket<Boolean> CON_MANG = DataTicket.create("sexmod_con_mang", Boolean.class);
+    private static final Identifier CON_MANG_MODEL = com.trolmastercard.sexmod.Main.id("galath/galath_con_mang");
 
     private final GirlType type;
 
@@ -23,6 +26,7 @@ public class GirlGeoModel extends GeoModel<GirlEntity> {
 
     @Override
     public Identifier getModelResource(GeoRenderState renderState) {
+        if (renderState.getOrDefaultGeckolibData(CON_MANG, false)) return CON_MANG_MODEL;
         boolean dressed = renderState.getOrDefaultGeckolibData(DRESSED, true);
         return dressed || this.type.nudeModel == null ? this.type.model : this.type.nudeModel;
     }

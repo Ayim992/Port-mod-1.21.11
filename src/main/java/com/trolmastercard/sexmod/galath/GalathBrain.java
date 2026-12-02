@@ -79,6 +79,7 @@ public final class GalathBrain {
     private boolean rapeActive;
     private int lethal = -1;
     private boolean taming;
+    private @Nullable UUID mangId;
     private final ServerBossEvent bossBar = new ServerBossEvent(Component.translatable("entity.sexmod.galath"),
             BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
 
@@ -89,6 +90,53 @@ public final class GalathBrain {
 
     public State state() {
         return this.state;
+    }
+
+    public @Nullable UUID mangId() {
+        return this.mangId;
+    }
+
+    public void setMangId(@Nullable UUID id) {
+        this.mangId = id;
+    }
+
+    /** Her Manglelie, if she has one and it is loaded. */
+    public @Nullable GirlEntity mang() {
+        return this.mangId != null && this.galath.level() instanceof ServerLevel level && level.getEntity(this.mangId) instanceof GirlEntity mang && !mang.isRemoved() ? mang : null;
+    }
+
+    /** A Manglelie ran up to her: the hug, after which the little one rides on her head for good. */
+    public void hugMang(GirlEntity mang) {
+        if (this.galath.hasMang() || this.galath.inScene() || this.galath.isParalyzed() || this.galath.isFlightRide() || mang.mommyId() != null) return;
+        this.galath.setHasMang(true);
+        this.mangId = mang.getUUID();
+        mang.mangBrain().adopt(this.galath);
+        this.galath.beginScript("hug_mang", List.of("hug_mang"), null);
+    }
+
+    /** Called back from a coin summon (or a morning scene) of a Galath that has a Mang: a fresh one is made and sits on her head. */
+    public void spawnMang() {
+        if (!(this.galath.level() instanceof ServerLevel level)) return;
+        GirlEntity mang = Main.GIRLS.get(com.trolmastercard.sexmod.GirlType.MANGLELIE).get().create(level, EntitySpawnReason.MOB_SUMMONED);
+        if (mang == null) return;
+        mang.setPos(this.galath.getX(), this.galath.getY() + MangBrain.SEAT_HEIGHT, this.galath.getZ());
+        this.galath.setHasMang(true);
+        this.mangId = mang.getUUID();
+        mang.mangBrain().adopt(this.galath);
+        level.addFreshEntity(mang);
+    }
+
+    /** She goes back into her coin: the little one goes with her (the coin remembers that she has one). */
+    private void dropMang() {
+        GirlEntity mang = this.mang();
+        if (mang != null) mang.discard();
+        this.mangId = null;
+    }
+
+    /** A scene with the Manglelie: her own body is part of the combined model for its length. */
+    public void beforeScene(com.trolmastercard.sexmod.GirlActions.Action action) {
+        GirlEntity mang = this.mang();
+        if (mang != null && action.id().equals("threesome")) mang.setInvisible(true);
     }
 
     public boolean isIdle() {
@@ -427,6 +475,10 @@ public final class GalathBrain {
     /** A scene of hers ended: after the pounce she lets go and glides off; the taming scene gives the coin when it was seen through. */
     public void onSceneEnded(com.trolmastercard.sexmod.GirlActions.@Nullable Action ended, @Nullable ServerPlayer partner) {
         if (ended == null) return;
+        if (ended.id().equals("threesome")) {
+            GirlEntity mang = this.mang();
+            if (mang != null) mang.setInvisible(false);
+        }
         if (ended.id().equals("rape")) {
             this.rapeActive = false;
             this.lethal = -1;
@@ -655,7 +707,7 @@ public final class GalathBrain {
         this.galath.setNoGravity(true);
         this.toIdle();
         ItemStack coin = new ItemStack(Main.GALATH_COIN.get());
-        GalathCoinItem.bind(coin, player.getUUID(), this.galath.getHealth());
+        GalathCoinItem.bind(coin, player.getUUID(), this.galath.getHealth(), this.galath.hasMang());
         if (!player.getInventory().add(coin)) player.drop(coin, false);
         player.displayClientMessage(Component.translatable("msg.sexmod.galath_coin_given"), false);
     }
@@ -670,6 +722,7 @@ public final class GalathBrain {
     public void deSummon() {
         if (this.state == State.DESUMMON) return;
         this.clearGuards();
+        this.dropMang();
         this.galath.ejectPassengers();
         this.stopRide();
         this.setSword(false);

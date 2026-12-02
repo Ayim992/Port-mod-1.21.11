@@ -96,6 +96,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private final com.trolmastercard.sexmod.galath.@Nullable GalathBrain galathBrain;
     private final com.trolmastercard.sexmod.kobold.@Nullable KoboldBrain koboldBrain;
     private final com.trolmastercard.sexmod.goblin.@Nullable GoblinBrain goblinBrain;
+    private final com.trolmastercard.sexmod.galath.@Nullable MangBrain mangBrain;
     private final GirlInventory inventory = new GirlInventory(this);
     private final SimpleContainer storage = new SimpleContainer(27);
     private @Nullable BlockPos home;
@@ -145,6 +146,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.galathBrain = girlType == GirlType.GALATH ? new com.trolmastercard.sexmod.galath.GalathBrain(this) : null;
         this.koboldBrain = girlType == GirlType.KOBOLD ? new com.trolmastercard.sexmod.kobold.KoboldBrain(this) : null;
         this.goblinBrain = girlType == GirlType.GOBLIN ? new com.trolmastercard.sexmod.goblin.GoblinBrain(this) : null;
+        this.mangBrain = girlType == GirlType.MANGLELIE ? new com.trolmastercard.sexmod.galath.MangBrain(this) : null;
         if (girlType.companion) {
             this.inventory.setItem(GirlInventory.WEAPON, new ItemStack(Items.IRON_SWORD));
             this.inventory.setItem(GirlInventory.BOW, new ItemStack(Items.BOW));
@@ -212,6 +214,29 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     public @Nullable Player carrierPlayer() {
         UUID id = this.carrierId();
         return id == null ? null : this.level().getPlayerByUUID(id);
+    }
+
+    public com.trolmastercard.sexmod.galath.MangBrain mangBrain() {
+        if (this.mangBrain == null) throw new IllegalStateException(this.girlType + " has no Manglelie brain");
+        return this.mangBrain;
+    }
+
+    /** Galath: she has a Manglelie riding her head (shares the leader flag, which no Galath uses otherwise). */
+    public boolean hasMang() {
+        return this.girlType == GirlType.GALATH && this.entityData.get(LEADER);
+    }
+
+    public void setHasMang(boolean has) {
+        this.entityData.set(LEADER, has);
+    }
+
+    /** Manglelie: her mommy's UUID (the tribe field, which no Manglelie uses otherwise). */
+    public @Nullable UUID mommyId() {
+        return this.girlType == GirlType.MANGLELIE ? this.tribeId() : null;
+    }
+
+    public void setMommy(@Nullable UUID mommy) {
+        this.setTribe(mommy);
     }
 
     public boolean goblinPregnant() {
@@ -577,6 +602,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (this.goblinBrain != null && hand == InteractionHand.MAIN_HAND) return this.interactGoblin(player);
+        if (this.mangBrain != null && !this.isPlayerForm()) return InteractionResult.PASS; // she has no menu
         if (hand != InteractionHand.MAIN_HAND || player.isShiftKeyDown()) return super.mobInteract(player, hand);
         if (this.isGalath() && !this.isPlayerForm()) return this.interactGalath(player);
         if (this.level().isClientSide() && !this.inScene()) openMenu.accept(this);
@@ -626,6 +652,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             return;
         }
         if (this.goblinBrain != null && this.goblinBrain.handleAction(player, actionId)) return;
+        if ("threesome".equals(actionId) && !this.hasMang()) return;
         if (this.inScene() || this.pendingBed != null) {
             this.sayEvent(GirlDialogue.Event.BUSY);
             player.displayClientMessage(Component.translatable("msg.sexmod.busy", this.getDisplayName()), true);
@@ -725,6 +752,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     private void startScene(ServerPlayer player, GirlActions.Action action) {
         AnimationIndex index = AnimationIndex.get(this.girlType);
         if (this.galathBrain != null) this.galathBrain.land();
+        if (this.galathBrain != null) this.galathBrain.beforeScene(action);
         if (this.goblinBrain != null) this.goblinBrain.beforeScene(player, action);
         this.scene = action;
         this.scenePartner = player.getUUID();
@@ -949,6 +977,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         if (this.galathBrain != null) this.galathBrain.tick();
         if (this.koboldBrain != null && this.level() instanceof ServerLevel serverLevel) this.koboldBrain.tick(serverLevel);
         if (this.goblinBrain != null && !this.isRemoved() && this.level() instanceof ServerLevel serverLevel) this.goblinBrain.tick(serverLevel);
+        if (this.mangBrain != null && !this.isRemoved() && this.level() instanceof ServerLevel serverLevel) this.mangBrain.tick(serverLevel);
         if (this.eggTicks > 0 && --this.eggTicks == 0) this.layEgg();
         if (this.actionClipTicks > 0 && --this.actionClipTicks == 0 && this.galathBrain == null) this.setActionClip("");
         if (this.scene == null) {
@@ -1288,7 +1317,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     @Override
     protected boolean isImmobile() {
         return super.isImmobile() || this.inScene() || this.isDowned() || (this.galathBrain != null && this.galathBrain.immobile())
-                || (this.goblinBrain != null && this.goblinBrain.immobile());
+                || (this.goblinBrain != null && this.goblinBrain.immobile()) || (this.mangBrain != null && this.mangBrain.immobile());
     }
 
     // --- riding: the partner is hidden and drawn through the character's own player rig ---------
@@ -1346,7 +1375,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
     /** A goblin on someone's shoulder or in a scene cannot be clicked. */
     @Override
     public boolean isPickable() {
-        return (this.goblinBrain == null || this.goblinBrain.pickable()) && super.isPickable();
+        return (this.goblinBrain == null || this.goblinBrain.pickable()) && (this.mangBrain == null || this.mangBrain.pickable()) && super.isPickable();
     }
 
     @Override
@@ -1354,6 +1383,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         if (this.isGalath() && !this.isPlayerForm()) return this.hurtGalath(level, source, amount);
         if (this.girlType == GirlType.KOBOLD && !this.isPlayerForm()) return this.hurtKobold(level, source, amount);
         if (this.girlType == GirlType.GOBLIN && !this.isPlayerForm()) return this.hurtGoblin(level, source, amount);
+        if (this.mangBrain != null && !this.isPlayerForm() && this.mangBrain.bound()) return this.mangBrain.hurt(level, source, amount) && super.hurtServer(level, source, amount);
         // The original characters enter their own states instead of dying to player hits.
         if (source.getEntity() instanceof Player) return false;
         if (this.girlType.companion && this.hasOwner() && !this.isDowned() && amount >= this.getHealth()) {
@@ -1533,6 +1563,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
             output.putFloat("BodySize", this.bodySize());
         }
         output.storeNullable("Tribe", UUIDUtil.CODEC, this.tribeId());
+        if (this.galathBrain != null) output.storeNullable("Mang", UUIDUtil.CODEC, this.galathBrain.mangId());
         if (this.goblinBrain != null) this.goblinBrain.save(output);
         if (this.isTribeLeader()) output.putBoolean("Leader", true);
         net.minecraft.world.ContainerHelper.saveAllItems(output, this.inventory.getItems());
@@ -1557,6 +1588,7 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
         this.setBodySize(input.getFloatOr("BodySize", 0.25F));
         this.setTribe(input.read("Tribe", UUIDUtil.CODEC).orElse(null));
         this.setTribeLeader(input.getBooleanOr("Leader", false));
+        if (this.galathBrain != null) this.galathBrain.setMangId(input.read("Mang", UUIDUtil.CODEC).orElse(null));
         if (this.goblinBrain != null) this.goblinBrain.load(input);
         if (this.galathBrain != null && input.getBooleanOr("Paralyzed", false) && !this.hasOwner()) {
             this.setParalyzed(true);
@@ -1636,6 +1668,12 @@ public class GirlEntity extends PathfinderMob implements GeoEntity {
                 } else if (this.girlType == GirlType.GALATH) {
                     clipName = this.galathClip(test.isMoving(), index);
                     if (clipName.equals(this.actionClip()) && this.observedActionSeq != this.actionSeq()) {
+                        this.observedActionSeq = this.actionSeq();
+                        test.controller().reset();
+                    }
+                } else if (this.girlType == GirlType.MANGLELIE) {
+                    clipName = this.actionClip().isEmpty() || !index.has(this.actionClip()) ? (test.isMoving() && index.has("walk") ? "walk" : index.has("idle") ? "idle" : "null") : this.actionClip();
+                    if (!this.actionClip().isEmpty() && this.observedActionSeq != this.actionSeq()) {
                         this.observedActionSeq = this.actionSeq();
                         test.controller().reset();
                     }

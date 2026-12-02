@@ -33,6 +33,7 @@ public class ActionScreen extends Screen {
         }
         for (GirlActions.Action action : GirlActions.forType(girl.girlType())) {
             if (GirlActions.HIDDEN.contains(action.id())) continue;
+            if (action.id().equals("threesome") && !girl.hasMang()) continue;
             // Galath: the ground scenes only when she is standing; in the air only the ride.
             if (realGalath && !girl.galathBrain().grounded() && !GirlActions.RIDE.equals(action.id())) continue;
             if (!realGalath && GirlActions.RIDE.equals(action.id())) continue; // only a real Galath carries her master

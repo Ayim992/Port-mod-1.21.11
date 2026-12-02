@@ -39,7 +39,12 @@ public class GalathCoinItem extends Item {
     }
 
     public static void bind(ItemStack coin, UUID owner, float health) {
-        coin.set(ModComponents.GALATH_SOUL.get(), new GalathSoul(owner, health));
+        bind(coin, owner, health, false);
+    }
+
+    /** The coin also remembers whether she has a Manglelie, who is made anew whenever she is called. */
+    public static void bind(ItemStack coin, UUID owner, float health, boolean mang) {
+        coin.set(ModComponents.GALATH_SOUL.get(), new GalathSoul(owner, health, mang));
     }
 
     public static @Nullable GalathSoul soul(ItemStack stack) {
@@ -63,7 +68,7 @@ public class GalathCoinItem extends Item {
             ItemStack stack = inventory.getItem(slot);
             GalathSoul soul = soul(stack);
             if (stack.is(Main.GALATH_COIN.get()) && soul != null && soul.owner().equals(owner)) {
-                bind(stack, owner, galath.getHealth());
+                bind(stack, owner, galath.getHealth(), galath.hasMang());
                 return;
             }
         }
@@ -144,6 +149,7 @@ public class GalathCoinItem extends Item {
         galath.setHealth(Math.max(soul.health(), galath.getMaxHealth() * MIN_HEALTH_FRACTION));
         server.addFreshEntity(galath);
         galath.galathBrain().beginSummon();
+        if (soul.mang()) galath.galathBrain().spawnMang();
         server.sendParticles(ParticleTypes.PORTAL, at.x, at.y + 1.0, at.z, 120, 0.6, 1.0, 0.6, 0.5);
         server.sendParticles(net.minecraft.core.particles.PowerParticleOption.create(ParticleTypes.DRAGON_BREATH, 1.0F), at.x, at.y + 1.0, at.z, 40, 0.5, 0.8, 0.5, 0.02);
         return stack;

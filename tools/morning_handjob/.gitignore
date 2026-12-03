@@ -2,3 +2,4 @@ jenny_extract/
 rig/frames.pkl
 rig/bake_metrics.json
 rig/__pycache__/
+vframes/

@@ -33,7 +33,7 @@ def cubes_world(rig, pose, W=None, hide=()):
         for a in rig.chain(n):
             s2 = pose.get(a, {}).get("scale")
             if s2 and max(abs(x) for x in s2) < 0.01: hidden = True
-        if hidden: continue
+        if hidden or "armor" in n.lower(): continue
         if any(h in rig.chain(n) for h in hide): continue
         for c in b.get("cubes", []):
             out.append((n, rig.cube_corners(n, c, W)))

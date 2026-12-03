@@ -23,3 +23,6 @@ Pipeline:
     python3 -I rig/qa.py .                                      # per-frame rotation steps + forearm interpenetration
 
 Requires numpy and Pillow. Conventions (Euler order/sign, x-flip) were matched against Sol's own hand contact, not against a live Blockbench.
+
+Preview video (flat-shaded, needs ffmpeg to encode):
+    python3 -I rig/video.py . out.animation.json vframes cw && ffmpeg -framerate 30 -i vframes/f_%04d.png -c:v libx264 -pix_fmt yuv420p preview.mp4
